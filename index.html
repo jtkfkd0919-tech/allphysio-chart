@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script>
+/* 구글 다중 로그인 오류를 피하려고, 구글 쿠키 없이 서버(Apps Script)와 통신합니다 */
+(function () {
+  var API = 'https://script.google.com/macros/s/AKfycbwVsw_PFelLOuY-1OPfflRfU-RzYIDFvIrtgSajGoRs9Z9yTz8qGxyib_zoA9tlJMbvOQ/exec';
+  var base = location.href.split('?')[0].split('#')[0].replace(/[^/]*$/, '');
+  function call(fn, args) {
+    return fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(function (r) { if (!r.ok) throw new Error('서버 연결 실패 (' + r.status + ')'); return r.json(); })
+      .then(function (j) { if (!j.ok) throw new Error(j.error); var d = j.data;
+        if (fn === 'apiLoad' && d) d.url = base + 'report.html';
+        if (fn === 'apiUrl') d = base + 'index.html';
+        return d; });
+  }
+  function runner(ok, fail) {
+    return new Proxy({}, { get: function (_, k) {
+      if (k === 'withSuccessHandler') return function (h) { return runner(h, fail); };
+      if (k === 'withFailureHandler') return function (h) { return runner(ok, h); };
+      return function () { var a = [].slice.call(arguments); call(k, a).then(function (v) { ok && ok(v); }, function (e) { fail && fail(e); }); };
+    } });
+  }
+  window.google = { script: { run: runner(null, null), url: { getLocation: function (cb) { var p = {}; new URLSearchParams(location.search).forEach(function (v, k) { p[k] = v; }); cb({ parameter: p }); } } } };
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>올피지오 회원차트</title>
+<style>
+:root{--g:#5b6b43;--g2:#46542f;--cream:#f6ecc9;--bg:#f6f5f1;--card:#fff;--line:#e6e3da;--text:#2a2a27;--sub:#7b786f;--red:#c9635a;--pink:#f6eaf0;--pinkt:#8a5a9b;--beige:#f3ebdd;--blue:#eef3fb}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:inherit}
+header{background:var(--g);color:var(--cream);position:sticky;top:0;z-index:20;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.hwrap{max-width:1180px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.logo{font-weight:800;letter-spacing:.2em;font-size:15px;line-height:1.2;cursor:pointer}
+.logo small{display:block;letter-spacing:.02em;font-weight:500;opacity:.8;font-size:12px}
+nav{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+nav button{background:transparent;border:0;color:var(--cream);padding:8px 12px;border-radius:8px;cursor:pointer;opacity:.75;font-size:14px}
+nav button.on{background:rgba(255,255,255,.16);opacity:1;font-weight:700}
+.sync{background:transparent;border:1px solid rgba(246,236,201,.4);color:var(--cream);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
+main{max-width:1180px;margin:0 auto;padding:16px 16px 80px}
+.demo{background:#fff6dc;border:1px solid #ecd9a0;color:#6b5617;padding:10px 14px;border-radius:10px;margin-bottom:14px;font-size:13px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.right{margin-left:auto}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#cfcabd}
+.btn.primary{background:var(--g);border-color:var(--g);color:#fff;font-weight:700}
+.btn.primary:hover{background:var(--g2)}
+.btn.danger{color:var(--red);border-color:#efcfcb}
+.btn.sm{padding:4px 9px;font-size:13px;border-radius:7px}
+.btn:disabled{opacity:.5;cursor:default}
+input[type=text],input[type=date],input[type=search],input[type=number],input[type=password],select,textarea{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 10px;outline:none;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--g);box-shadow:0 0 0 3px rgba(91,107,67,.12)}
+textarea{resize:vertical;min-height:70px;line-height:1.55}
+.toolbar input[type=date]{width:auto}
+.toolbar input[type=search]{width:220px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer;font-size:13px}
+.chip.on{background:var(--g);border-color:var(--g);color:#fff;font-weight:700}
+h2{font-size:20px;margin:6px 0 14px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+h3{font-size:15px;margin:0}
+.muted{color:var(--sub);font-weight:400;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.chead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.name{font-weight:800;font-size:16px;cursor:pointer}
+.name:hover{text-decoration:underline}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#eef0e8;color:var(--g2);font-weight:600}
+.badge.consult{background:#fbe9e6;color:#a2473e}
+.badge.trial{background:var(--blue);color:#3e5f91}
+.badge.st{background:#e7f2e5;color:#3f7a3a}
+.badge.st.cancel{background:#eee;color:#888}
+.badge.st.plan{background:#fff3d6;color:#8a6a12}
+.sec{margin-top:8px}
+.sec .lb{font-size:12px;font-weight:700;color:var(--sub);margin-bottom:2px}
+.sec .tx{white-space:pre-wrap;word-break:break-word}
+.sec.seq .tx{background:var(--beige);border-radius:8px;padding:7px 10px;font-size:14px}
+.sec.home .tx{background:var(--pink);border-radius:8px;padding:7px 10px;font-size:14px}
+.sec.cons .tx{background:#fdf1ef;border-radius:8px;padding:7px 10px;font-size:14px}
+.empty{text-align:center;color:var(--sub);padding:50px 10px;background:#fff;border:1px dashed var(--line);border-radius:14px}
+.group{margin-bottom:22px}
+.group h3{color:#a86b2c;margin-bottom:8px;font-size:15px}
+.mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.mrow{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer}
+.mrow:hover{border-color:#cbc5b5}
+.mrow .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.mrow .last{font-size:13px;color:var(--sub)}
+.mrow .snip{font-size:13px;color:#555;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mlayout{display:grid;grid-template-columns:330px 1fr;gap:16px;align-items:start}
+.profile .row{display:grid;grid-template-columns:110px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid #f0eee8;font-size:14px}
+.profile .row:last-child{border-bottom:0}
+.profile .k{color:var(--sub)}
+.profile .v{white-space:pre-wrap;word-break:break-word}
+.tabs2{display:flex;gap:4px;background:#ecebe5;padding:3px;border-radius:10px;width:max-content}
+.tabs2 button{border:0;background:transparent;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px}
+.tabs2 button.on{background:#fff;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tl .card{margin-bottom:10px}
+.notes-list .it{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid #f0eee8}
+.notes-list .it .d{font-weight:700;font-size:14px}
+.notes-list .it .d small{display:block;color:var(--sub);font-weight:400}
+table.t{width:100%;border-collapse:collapse;background:#fff;font-size:14px}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+table.t th{color:var(--sub);font-weight:600;font-size:13px;background:#faf9f6}
+table.t td .tx{white-space:pre-wrap}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+mark{background:#fff0a8;padding:0 1px}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(30,30,25,.45);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto}
+.modal{background:#fff;border-radius:16px;width:100%;max-width:720px;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.modal h3{font-size:18px;margin-bottom:12px}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.fgrid .full{grid-column:1/-1}
+.f label{display:block;font-size:12px;font-weight:700;color:var(--sub);margin-bottom:3px}
+.f label .hint{font-weight:400}
+.mfoot{display:flex;gap:8px;margin-top:16px;align-items:center}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#2a2a27;color:#fff;padding:10px 16px;border-radius:10px;z-index:99;font-size:14px;opacity:0;transition:.2s;pointer-events:none}
+.toast.on{opacity:1}
+.loading{position:fixed;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--cream),var(--g),var(--cream));background-size:200% 100%;animation:ld 1s linear infinite;z-index:60;display:none}
+.loading.on{display:block}
+@keyframes ld{to{background-position:-200% 0}}
+.pinbox{max-width:340px;margin:80px auto;text-align:center}
+.pinbox input{text-align:center;font-size:22px;letter-spacing:.3em;margin:14px 0}
+.setrow{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #f0eee8}
+.setrow input[type=text]{max-width:220px}
+/* 열린 차트 탭 */
+.otabs{max-width:1180px;margin:0 auto;padding:8px 16px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.otabs:empty{display:none}
+.otab{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:4px 6px 4px 11px;font-size:13px;cursor:pointer}
+.otab.on{background:var(--g);color:#fff;border-color:var(--g);font-weight:700}
+.otab .x{border:0;background:transparent;cursor:pointer;color:inherit;opacity:.6;font-size:15px;line-height:1;padding:0 3px}
+.otab .x:hover{opacity:1}
+/* 오늘 수업 */
+.dtabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--g);margin-bottom:12px}
+.dtab{border:1px solid var(--line);border-bottom:0;background:#fff;border-radius:9px 9px 0 0;padding:7px 12px;cursor:pointer;font-size:14px}
+.dtab.on{background:var(--g);color:#fff;border-color:var(--g);font-weight:700}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px;background:#e2b23c;vertical-align:middle}
+.dot.done{background:#5aa15a}.dot.dirty{background:#d2564b}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(560px,1fr));gap:14px}
+.dpanel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.dpanel.dirty{border-color:#d9a19a;box-shadow:0 0 0 2px #f6dcd8}
+.dpanel .f{margin-bottom:8px}
+.dcols{display:grid;grid-template-columns:1fr 1.2fr;gap:14px}
+.hist{max-height:620px;overflow:auto}
+.hist .h{border-left:3px solid var(--line);padding:3px 0 3px 10px;margin-bottom:9px;font-size:13px}
+.hist .h .tx{white-space:pre-wrap;word-break:break-word}
+.goal{font-size:13px;background:#f7f6f1;border-radius:8px;padding:7px 10px;margin-bottom:10px}
+.gsel{border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:12px;background:#eef0e8;color:var(--g2);font-weight:600;width:auto!important;cursor:pointer}
+.selbar{position:sticky;bottom:10px;background:#2a2a27;color:#fff;border-radius:12px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;z-index:15}
+.selbar select{width:auto;color:var(--text)}
+.mrow.sel{border-color:var(--g);box-shadow:0 0 0 2px rgba(91,107,67,.25)}
+.legend{color:var(--sub);font-size:12px;margin-top:8px}
+@media (max-width:820px){
+  .dgrid,.dcols{grid-template-columns:1fr}
+  .hist{max-height:none}
+  .mlayout{grid-template-columns:1fr}
+  .grid{grid-template-columns:1fr}
+  .fgrid{grid-template-columns:1fr}
+  .toolbar input[type=search]{width:100%}
+  .notes-list .it{grid-template-columns:1fr;gap:2px}
+  nav{width:100%;margin-left:0}
+  nav button{flex:1;padding:7px 4px}
+  .logo{flex:1}
+}
+@media print{header,.toolbar,.btn,.demo{display:none!important} body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="loading" id="loading"></div>
+<header>
+  <div class="hwrap">
+    <div class="logo" onclick="go('today')">ALL PHYSIO PILATES<small>올피지오 필라테스 회원차트</small></div>
+    <button class="sync" onclick="reload(true)" title="다른 선생님이 쓴 내용 불러오기">새로고침</button>
+    <span id="who" style="font-size:12px;opacity:.85"></span>
+    <nav id="nav">
+      <button data-v="day" onclick="go('day')">오늘 수업</button>
+      <button data-v="today" onclick="go('today')">날짜별 차팅</button>
+      <button data-v="members" onclick="go('members')">회원</button>
+      <button data-v="ended" onclick="go('ended')">종결회원</button>
+      <button data-v="search" onclick="go('search')">기록 검색</button>
+      <button data-v="settings" onclick="go('settings')">설정</button>
+    </nav>
+  </div>
+</header>
+<div id="otabs" class="otabs"></div>
+<main id="app"></main>
+<div id="modal"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 데이터 연결 ================= */
+const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+const GROUPS = ['개인레슨', '듀엣레슨', '체험레슨', '홀딩', '종결회원'];
+const ENDED = '종결회원';
+const TRIAL = '체험레슨';
+const ACTIVE_GROUPS = GROUPS.filter(g => g !== ENDED);
+const GROUP_MAP = { '': '개인레슨', '체험수업': '체험레슨', '종결': '종결회원', '그룹레슨': '개인레슨' };
+function normGroup(g) { g = (g || '').trim(); return GROUP_MAP[g] !== undefined ? GROUP_MAP[g] : g; }
+const TYPES = ['레슨', '상담', '체험'];
+const STATUSES = ['완료', '예약', '취소', '노쇼'];
+
+const Demo = (function () {
+  const KEY = 'allphysio_chart_demo_v1';
+  function seed() {
+    const t = today();
+    const i1 = 'ins1', i2 = 'ins2';
+    return {
+      instructors: [{ id: i1, name: '이도은T', order: '0', active: 'Y' }, { id: i2, name: '박지훈T', order: '1', active: 'Y' }],
+      members: [
+        { id: 'm1', name: '샘플회원A님', instructorId: i2, group: '개인레슨', phone: '', subject: '회사원(사무직)', object: 'Rt. 목 통증, 골반 비대칭', longGoal: '통증개선, 운동능력향상', shortGoal: '목·어깨 긴장 완화', target: '흉추 가동성, 코어 안정화', needs: '통증 없이 러닝/헬스 병행', memo: '하루종일 앉아서 근무. 평일 저녁 가능.' },
+        { id: 'm2', name: '샘플회원B님', instructorId: i1, group: '체험레슨', phone: '', subject: '', object: '', longGoal: '', shortGoal: '', target: '', needs: '체형교정', memo: '' }
+      ],
+      sessions: [
+        { id: 's1', memberId: 'm1', instructorId: i2, type: '상담', round: '', date: addDays(t, -30), status: '완료', homeExercise: '', sequence: '', notes: '첫 상담. 필라테스 2달 경험. 필테&헬스 병행 예정.', consult: '주 2회 개인레슨 안내. 목표: 통증개선.', author: '박지훈T' },
+        { id: 's2', memberId: 'm1', instructorId: i2, type: '레슨', round: '1', date: addDays(t, -7), status: '완료', homeExercise: 'Chin tuck 10회 x 3세트', sequence: 'B-leg stretch ser(bar, vari).\nR-quadruped(long box, vari).\nC-forward lung(ball).', notes: '컨디션 괜찮다. 월요일은 조금 힘들다.', consult: '', author: '박지훈T' },
+        { id: 's3', memberId: 'm1', instructorId: i2, type: '레슨', round: '2', date: t, status: '완료', homeExercise: '-', sequence: 'B-horseback&roll down(ball, vari).\nbosu-running.\n[T-teaser(vari).]', notes: '레슨 후 숨이 차고 운동하는 느낌. 프로틴 섭취 필요성 문의.', consult: '재등록 상담 예정', author: '박지훈T' }
+      ]
+    };
+  }
+  let db = null;
+  function get() { if (!db) { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { } if (!db) { db = seed(); put(); } } return db; }
+  function put() { localStorage.setItem(KEY, JSON.stringify(db)); }
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const now = () => new Date().toISOString().slice(0, 19);
+  return {
+    apiLoad() { return Object.assign(clone(get()), { pinRequired: false, role: 'admin' }); },
+    apiSave(pin, key, obj) {
+      const d = get(); const arr = d[key]; obj = Object.assign({}, obj);
+      if (!obj.id) obj.id = Math.random().toString(36).slice(2, 14);
+      const i = arr.findIndex(x => x.id === obj.id);
+      if (i >= 0) arr[i] = Object.assign(arr[i], obj, { updatedAt: now() });
+      else arr.push(Object.assign(obj, { createdAt: now(), updatedAt: now() }));
+      put(); return clone(i >= 0 ? arr[i] : obj);
+    },
+    apiDelete(pin, key, id) {
+      const d = get(); d[key] = d[key].filter(x => x.id !== id);
+      if (key === 'members') d.sessions = d.sessions.filter(x => x.memberId !== id);
+      put(); return true;
+    },
+    apiBulkSave(pin, key, objs) { return objs.map(o => this.apiSave(pin, key, o)); },
+    apiReplaceAll(pin, data) { db = { instructors: data.instructors || [], members: data.members || [], sessions: data.sessions || [] }; put(); return true; }
+  };
+})();
+
+let PIN = localStorage.getItem('allphysio_pin') || '';
+let loadingCount = 0;
+function setLoading(d) { loadingCount += d; document.getElementById('loading').classList.toggle('on', loadingCount > 0); }
+function call(fn, ...args) {
+  setLoading(1);
+  return new Promise((resolve, reject) => {
+    const done = v => { setLoading(-1); resolve(v); };
+    const fail = e => { setLoading(-1); reject(e); };
+    if (IS_GAS) google.script.run.withSuccessHandler(done).withFailureHandler(fail)[fn](PIN, ...args);
+    else { try { setTimeout(() => done(Demo[fn](PIN, ...args)), 60); } catch (e) { fail(e); } }
+  });
+}
+
+/* ================= 상태 & 유틸 ================= */
+const state = {
+  data: { instructors: [], members: [], sessions: [] },
+  view: 'day', date: today(), ins: localStorage.getItem('allphysio_ins') || '',
+  memberId: null, mtab: 'timeline', mq: '', sq: '', eq: '', loadedAt: 0,
+  openTabs: jget('allphysio_tabs', []), dayMode: localStorage.getItem('allphysio_daymode') || 'tabs', dayTab: '',
+  drafts: jget('allphysio_drafts', {}), dirty: {}, selMode: false, sel: {}
+};
+function jget(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+Object.keys(state.drafts).forEach(id => state.dirty[id] = true);
+const D = () => state.data;
+function today() { const d = new Date(); return fmt(d); }
+function fmt(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function addDays(s, n) { const [y, m, d] = s.split('-').map(Number); return fmt(new Date(y, m - 1, d + n)); }
+function kdate(s) { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return `${y}년 ${m}월 ${d}일 (${'일월화수목금토'[new Date(y, m - 1, d).getDay()]})`; }
+function sdate(s) { if (!s) return '-'; const [y, m, d] = s.split('-').map(Number); return `${String(y).slice(2)}.${m}.${d}`; }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+const val = id => ($(id) ? $(id).value.trim() : '');
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200); }
+function insList(all) { return D().instructors.filter(i => all || i.active !== 'N').sort((a, b) => (+a.order || 0) - (+b.order || 0)); }
+function insName(id) { const i = D().instructors.find(x => x.id === id); return i ? i.name : '-'; }
+function member(id) { return D().members.find(m => m.id === id); }
+function sessionsOf(mid) { return D().sessions.filter(s => s.memberId === mid).sort(sortSess); }
+function sortSess(a, b) { return (b.date || '').localeCompare(a.date || '') || (+b.round || 0) - (+a.round || 0) || (b.createdAt || '').localeCompare(a.createdAt || ''); }
+function roundLabel(s) { if (s.round && isNaN(+s.round)) return s.round; if (s.type === '상담') return '상담'; if (s.type === '체험') return '체험' + (s.round ? ' ' + s.round + '회' : ''); return s.round ? s.round + '회' : '레슨'; }
+function typeBadge(s) { const c = s.type === '상담' ? 'consult' : s.type === '체험' ? 'trial' : ''; return `<span class="badge ${c}">${esc(roundLabel(s))}</span>`; }
+function stBadge(s) { const st = s.status || '완료'; const c = st === '완료' ? '' : st === '예약' ? 'plan' : 'cancel'; return `<span class="badge st ${c}">${esc(st)}</span>`; }
+function hl(text, q) { const t = esc(text); if (!q) return t; const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return t.replace(new RegExp(qq, 'gi'), m => `<mark>${m}</mark>`); }
+function upsertLocal(key, obj) { const arr = D()[key]; const i = arr.findIndex(x => x.id === obj.id); if (i >= 0) arr[i] = obj; else arr.push(obj); }
+
+/* ================= 로딩 ================= */
+async function reload(manual) {
+  try {
+    const d = await call('apiLoad');
+    state.data = { instructors: d.instructors || [], members: d.members || [], sessions: d.sessions || [] };
+    state.loadedAt = Date.now();
+    state.role = d.role || 'admin'; state.me = d.me || ''; state.meName = d.meName || '';
+    if (!isAdmin()) state.ins = '';
+    if ($('who')) $('who').textContent = isAdmin() ? '대표 · 전체 보기' : state.meName + ' 선생님';
+    // 회원분류 이름 정리 (체험수업→체험레슨, 종결→종결회원)
+    const fix = state.data.members.filter(m => normGroup(m.group) !== m.group).map(m => ({ id: m.id, group: normGroup(m.group) }));
+    state.data.members.forEach(m => m.group = normGroup(m.group));
+    if (fix.length) call('apiBulkSave', 'members', fix).catch(() => { });
+    // 없어진 차팅의 임시저장은 정리
+    Object.keys(state.drafts).forEach(id => { if (!state.data.sessions.find(s => s.id === id)) { delete state.drafts[id]; delete state.dirty[id]; } });
+    jset('allphysio_drafts', state.drafts);
+    if (d.url) state.url = d.url;
+    state.reports = null;
+    if (manual) toast('최신 내용으로 불러왔어요');
+    render();
+  } catch (e) {
+    if (String(e && e.message || e).indexOf('PIN_REQUIRED') >= 0) return showPin();
+    $('app').innerHTML = `<div class="empty">불러오기 실패: ${esc(e && e.message || e)}<br><br><button class="btn" onclick="reload()">다시 시도</button></div>`;
+  }
+}
+function showPin() {
+  $('app').innerHTML = `<div class="pinbox card"><h3>접속 PIN 입력</h3><div class="muted">내 PIN을 입력하세요<br>(선생님은 담당 회원만, 대표는 전체가 보여요)</div>
+    <input type="password" id="pin" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')submitPin()">
+    <button class="btn primary" style="width:100%" onclick="submitPin()">들어가기</button></div>`;
+  setTimeout(() => $('pin') && $('pin').focus(), 50);
+}
+function submitPin() { PIN = val('pin'); localStorage.setItem('allphysio_pin', PIN); reload(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.loadedAt && Date.now() - state.loadedAt > 60000 && !$('modal').innerHTML) reload(); });
+
+/* ================= 화면 ================= */
+function go(v, extra) { state.view = v; if (v !== 'members') { state.selMode = false; state.sel = {}; } Object.assign(state, extra || {}); render(); window.scrollTo(0, 0); }
+window.addEventListener('beforeunload', e => { if (Object.keys(state.dirty).length) { e.preventDefault(); e.returnValue = ''; } });
+function render() {
+  const cm = state.view === 'member' ? member(state.memberId) : null;
+  const navV = cm ? (cm.group === ENDED ? 'ended' : 'members') : state.view;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === navV));
+  renderOtabs();
+  const demo = IS_GAS ? '' : `<div class="demo"><b>체험 모드</b> · 지금은 이 브라우저에만 저장돼요. 직원들과 함께 쓰려면 <b>설치방법</b>대로 구글 시트에 연결하세요.</div>`;
+  const v = state.view;
+  const body = v === 'day' ? viewDay() : v === 'today' ? viewToday() : v === 'members' ? viewMembers() : v === 'ended' ? viewEnded() : v === 'member' ? viewMember() : v === 'search' ? viewSearch() : viewSettings();
+  $('app').innerHTML = demo + body;
+  if (v === 'day') updSaveAll();
+}
+
+/* ---- 여러 회원 차트를 탭으로 열어두기 ---- */
+function renderOtabs() {
+  const el = $('otabs'); if (!el) return;
+  state.openTabs = state.openTabs.filter(id => member(id));
+  if (!state.openTabs.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<span class="muted" style="font-size:12px">열린 차트</span>` + state.openTabs.map(id => `<span class="otab ${state.view === 'member' && state.memberId === id ? 'on' : ''}" onclick="openMember('${id}')">${esc(member(id).name)}<button class="x" title="닫기" onclick="event.stopPropagation();closeOTab('${id}')">×</button></span>`).join('') +
+    (state.openTabs.length > 1 ? `<button class="btn sm" onclick="closeAllOTabs()">모두 닫기</button>` : '');
+}
+function closeOTab(id) {
+  const i = state.openTabs.indexOf(id); state.openTabs = state.openTabs.filter(x => x !== id); jset('allphysio_tabs', state.openTabs);
+  if (state.view === 'member' && state.memberId === id) { const nx = state.openTabs[Math.min(i, state.openTabs.length - 1)]; if (nx) return openMember(nx); return go(member(id) && member(id).group === ENDED ? 'ended' : 'members'); }
+  render();
+}
+function closeAllOTabs() { state.openTabs = []; jset('allphysio_tabs', []); if (state.view === 'member') go('members'); else render(); }
+
+/* ---- 오늘 수업: 수업 전 모아보기 + 몰아서 차팅 ---- */
+function sess(id) { return D().sessions.find(s => s.id === id); }
+function dayListAll() { return D().sessions.filter(s => s.date === state.date); }
+function dayList() {
+  return dayListAll().filter(s => !state.ins || s.instructorId === state.ins)
+    .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || (member(a.memberId)?.name || '').localeCompare(member(b.memberId)?.name || ''));
+}
+function dv(s, f) { const d = state.drafts[s.id]; return d && d[f] !== undefined ? d[f] : (s[f] || ''); }
+function dotCls(s) { return state.dirty[s.id] ? 'dirty' : ((dv(s, 'status') || '완료') === '완료' ? 'done' : ''); }
+let draftTimer = null;
+function draft(sid, f, v) {
+  (state.drafts[sid] = state.drafts[sid] || {})[f] = v; state.dirty[sid] = true;
+  clearTimeout(draftTimer); draftTimer = setTimeout(() => jset('allphysio_drafts', state.drafts), 400);
+  const p = $('dp_' + sid); if (p) p.classList.add('dirty');
+  const t = $('dt_' + sid); if (t) { const d = t.querySelector('.dot'); if (d) d.className = 'dot dirty'; }
+  updSaveAll();
+}
+function updSaveAll() { const n = Object.keys(state.dirty).length; const b = $('saveAllBtn'); if (b) { b.textContent = n ? `모두 저장 (${n})` : '모두 저장'; b.disabled = !n; } }
+function setDayMode(m) { state.dayMode = m; localStorage.setItem('allphysio_daymode', m); render(); }
+function viewDay() {
+  const list = dayList();
+  if (state.dayTab && !list.find(s => s.id === state.dayTab)) state.dayTab = '';
+  if (!state.dayTab && list.length) state.dayTab = list[0].id;
+  const nDone = list.filter(s => (dv(s, 'status') || '완료') === '완료' && !state.dirty[s.id]).length;
+  const head = `<div class="toolbar">
+      <button class="btn" onclick="setDate(addDays(state.date,-1))">◀</button>
+      <input type="date" value="${state.date}" onchange="setDate(this.value)">
+      <button class="btn" onclick="setDate(addDays(state.date,1))">▶</button>
+      <button class="btn" onclick="setDate(today())">오늘</button>
+      ${insChips()}
+      <button class="btn right" onclick="openDayAdd()">+ 수업 회원 추가</button>
+      <button class="btn primary" id="saveAllBtn" onclick="saveDay()" disabled>모두 저장</button>
+    </div>
+    <h2>${kdate(state.date)} 수업 <span class="muted">${list.length}명 · 차팅 완료 ${nDone}명</span>
+      <span class="tabs2" style="margin-left:auto"><button class="${state.dayMode !== 'all' ? 'on' : ''}" onclick="setDayMode('tabs')">탭으로 보기</button><button class="${state.dayMode === 'all' ? 'on' : ''}" onclick="setDayMode('all')">모두 펼쳐보기</button></span></h2>`;
+  if (!list.length) return head + `<div class="empty">이 날짜에 등록된 수업 회원이 없어요.<br>오늘 수업할 회원을 추가하면 회원별 지난 기록을 보면서 한 화면에서 몰아서 차팅할 수 있어요.<br><br>
+      <button class="btn primary" onclick="openDayAdd()">+ 수업 회원 추가</button> <button class="btn" onclick="copyDay(-7)">지난주 같은 요일 명단 불러오기</button></div>`;
+  const legend = `<div class="legend"><span class="dot"></span> 차팅 전(예약)   <span class="dot done"></span> 완료   <span class="dot dirty"></span> 저장 안 됨 · 시퀀스나 특이사항을 쓰고 저장하면 자동으로 '완료'가 돼요. 작성 중인 내용은 이 기기에 임시저장돼요.</div>`;
+  if (state.dayMode === 'all') return head + `<div class="dgrid">${list.map(dayPanel).join('')}</div>` + legend;
+  const tabsH = `<div class="dtabs">${list.map(s => { const m = member(s.memberId); return `<button class="dtab ${s.id === state.dayTab ? 'on' : ''}" id="dt_${s.id}" onclick="state.dayTab='${s.id}';render()">${esc(m ? m.name : '?')}<span class="dot ${dotCls(s)}"></span></button>`; }).join('')}</div>`;
+  return head + tabsH + dayPanel(list.find(s => s.id === state.dayTab)) + legend;
+}
+function dayPanel(s) {
+  const m = member(s.memberId) || { name: '(삭제된 회원)', group: '' };
+  const hist = sessionsOf(s.memberId).filter(x => x.id !== s.id && (x.date || '') <= s.date).slice(0, 4);
+  const ta = (fld, lb, rows) => `<div class="f"><label>${lb}</label><textarea rows="${rows}" oninput="draft('${s.id}','${fld}',this.value)">${esc(dv(s, fld))}</textarea></div>`;
+  const goal = [m.shortGoal && '<b>단기목표</b> ' + esc(m.shortGoal), m.target && '<b>내 타겟</b> ' + esc(m.target), m.needs && '<b>니즈</b> ' + esc(m.needs), m.object && '<b>Object</b> ' + esc(m.object)].filter(Boolean).join('<br>');
+  return `<div class="dpanel ${state.dirty[s.id] ? 'dirty' : ''}" id="dp_${s.id}">
+    <div class="chead"><span class="name" onclick="openMember('${s.memberId}')">${esc(m.name)}</span><span class="badge">${esc(m.group)}</span> ${typeBadge(s)}
+      <select class="gsel" title="상태" onchange="draft('${s.id}','status',this.value)">${STATUSES.map(t => opt(t, dv(s, 'status') || '완료')).join('')}</select>
+      <span class="muted" style="font-size:13px">${esc(insName(s.instructorId))}</span>
+      <button class="btn sm right" onclick="removeDay('${s.id}')">명단에서 빼기</button>
+      <button class="btn sm primary" onclick="saveDay('${s.id}')">저장</button></div>
+    <div class="dcols">
+      <div class="hist">
+        ${goal ? `<div class="goal">${goal}</div>` : ''}
+        <div style="font-size:12px;font-weight:700;color:var(--sub);margin-bottom:4px">지난 기록</div>
+        ${hist.length ? hist.map(h => `<div class="h"><b>${sdate(h.date)}</b> ${esc(roundLabel(h))} ${h.status && h.status !== '완료' ? '<span class="muted">' + esc(h.status) + '</span>' : ''}
+          ${h.sequence ? `<div class="tx" style="background:var(--beige);border-radius:6px;padding:4px 7px;margin:3px 0">${esc(h.sequence)}</div>` : ''}
+          ${h.notes ? `<div class="tx">${esc(h.notes)}</div>` : ''}
+          ${h.consult ? `<div class="tx" style="color:#a2473e">상담: ${esc(h.consult)}</div>` : ''}
+          ${h.homeExercise && h.homeExercise !== '-' ? `<div class="tx" style="color:var(--pinkt)">Home: ${esc(h.homeExercise)}</div>` : ''}</div>`).join('') : '<div class="muted" style="font-size:13px">이전 기록이 없어요.</div>'}
+        <button class="btn sm" onclick="openMember('${s.memberId}')">전체 기록 보기</button>
+      </div>
+      <div>
+        <div class="f"><label>시퀀스 (오늘 한 레슨) <button type="button" class="btn sm" style="margin-left:6px" onclick="dayPrevSeq('${s.id}')">지난 시퀀스 불러오기</button></label><textarea id="ds_${s.id}" rows="8" oninput="draft('${s.id}','sequence',this.value)">${esc(dv(s, 'sequence'))}</textarea></div>
+        ${ta('notes', '당일 특이사항', 4)}${ta('consult', '회원 상담내용', 2)}${ta('homeExercise', 'Home exercise', 2)}
+      </div>
+    </div></div>`;
+}
+function dayPrevSeq(sid) {
+  const s = sess(sid); const prev = sessionsOf(s.memberId).find(x => x.id !== sid && x.sequence && (x.date || '') <= s.date);
+  if (!prev) return toast('이전 시퀀스가 없어요');
+  const el = $('ds_' + sid); if (el && el.value.trim() && !confirm('지금 입력한 시퀀스를 지난 시퀀스로 바꿀까요?')) return;
+  if (el) el.value = prev.sequence; draft(sid, 'sequence', prev.sequence);
+  toast(`${sdate(prev.date)} ${roundLabel(prev)} 시퀀스를 불러왔어요`);
+}
+async function saveDay(sid) {
+  const ids = sid ? [sid] : Object.keys(state.dirty);
+  if (!ids.length) return toast('저장할 내용이 없어요');
+  const objs = ids.map(id => { const s = sess(id); const d = state.drafts[id] || {}; const o = Object.assign({ id }, d);
+    if (s && d.status === undefined && (s.status || '') === '예약' && ((d.sequence || '').trim() || (d.notes || '').trim())) o.status = '완료';
+    return o; });
+  const b = $('saveAllBtn'); if (b) { b.disabled = true; b.textContent = '저장 중...'; }
+  try {
+    const saved = await call('apiBulkSave', 'sessions', objs);
+    saved.forEach(o => { upsertLocal('sessions', o); delete state.drafts[o.id]; delete state.dirty[o.id]; });
+    jset('allphysio_drafts', state.drafts); render(); toast(`${saved.length}건 저장했어요`);
+  } catch (e) { updSaveAll(); alert('저장 실패: ' + (e.message || e) + '\n작성한 내용은 그대로 남아 있어요. 인터넷 연결을 확인하고 다시 저장해주세요.'); }
+}
+async function removeDay(sid) {
+  const s = sess(sid); const has = s.sequence || s.notes || s.consult || (state.drafts[sid] && Object.values(state.drafts[sid]).some(v => (v || '').trim() && !STATUSES.includes(v)));
+  if (!confirm(has ? '이 차팅에 작성된 내용이 있어요. 명단에서 빼면 차팅도 삭제돼요. 계속할까요?' : '오늘 수업 명단에서 뺄까요?')) return;
+  await call('apiDelete', 'sessions', sid);
+  D().sessions = D().sessions.filter(x => x.id !== sid); delete state.drafts[sid]; delete state.dirty[sid]; jset('allphysio_drafts', state.drafts);
+  render(); toast('명단에서 뷐어요');
+}
+function openDayAdd() {
+  const sched = new Set(dayListAll().map(s => s.memberId));
+  const ms = D().members.filter(m => m.group !== ENDED).sort((a, b) => a.name.localeCompare(b.name));
+  const groups = insList(true).map(i => ({ name: i.name, id: i.id, ms: ms.filter(m => m.instructorId === i.id) }))
+    .concat([{ name: '담당 미지정', id: '_', ms: ms.filter(m => !D().instructors.find(x => x.id === m.instructorId)) }])
+    .filter(g => g.ms.length).sort((a, b) => (b.id === state.ins) - (a.id === state.ins));
+  modal(`<h3>${kdate(state.date)} 수업 회원 추가</h3>
+    <div class="muted" style="margin:-6px 0 10px;font-size:13px">오늘 수업할 회원을 모두 체크하세요. 회차는 자동으로 매겨져요. (종결회원은 목록에 없어요)</div>
+    <input type="search" placeholder="이름 검색" oninput="filterAdd(this.value)" style="margin-bottom:10px">
+    <div id="addList" style="max-height:55vh;overflow:auto">${groups.map(g => `<div style="margin-bottom:12px"><h3 style="color:#a86b2c;font-size:14px;margin-bottom:4px">${esc(g.name)}</h3>${g.ms.map(m => `<label class="addrow" data-n="${esc(m.name)}" style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid #f0eee8;cursor:pointer"><input type="checkbox" value="${m.id}" ${sched.has(m.id) ? 'checked disabled' : ''} onchange="cntAdd()"> <b>${esc(m.name)}</b> <span class="muted" style="font-size:12px">${esc(m.group)}${sched.has(m.id) ? ' · 이미 추가됨' : ''}</span></label>`).join('')}</div>`).join('')}</div>
+    <div class="mfoot"><button class="btn right" onclick="closeModal()">취소</button><button class="btn primary" id="saveBtn" onclick="addDay()">추가</button></div>`);
+}
+function filterAdd(q) { document.querySelectorAll('#addList .addrow').forEach(r => r.style.display = !q || r.dataset.n.includes(q) ? '' : 'none'); }
+function cntAdd() { const n = document.querySelectorAll('#addList input:checked:not(:disabled)').length; $('saveBtn').textContent = n ? `${n}명 추가` : '추가'; }
+async function addDay(ids) {
+  ids = ids || [...document.querySelectorAll('#addList input:checked:not(:disabled)')].map(c => c.value);
+  if (!ids.length) return toast('회원을 선택하세요');
+  const objs = ids.map(mid => { const m = member(mid); const type = m.group === TRIAL ? '체험' : '레슨';
+    return { memberId: mid, instructorId: m.instructorId || '', date: state.date, type, round: String(nextRound(mid, type)), status: '예약', author: insName(m.instructorId), sequence: '', notes: '', consult: '', homeExercise: '' }; });
+  const b = $('saveBtn'); if (b) b.disabled = true;
+  try { const saved = await call('apiBulkSave', 'sessions', objs); saved.forEach(o => upsertLocal('sessions', o)); closeModal(); state.dayTab = saved[0] ? saved[0].id : ''; render(); toast(`${saved.length}명을 추가했어요`); }
+  catch (e) { if (b) b.disabled = false; alert('추가 실패: ' + (e.message || e)); }
+}
+function copyDay(n) {
+  const src = addDays(state.date, n); const sched = new Set(dayListAll().map(s => s.memberId));
+  const ids = [...new Set(D().sessions.filter(s => s.date === src && (!state.ins || s.instructorId === state.ins)).map(s => s.memberId))].filter(id => member(id) && member(id).group !== ENDED && !sched.has(id));
+  if (!ids.length) return toast(`${sdate(src)}에 수업한 회원이 없어요`);
+  if (!confirm(`${kdate(src)} 명단 ${ids.length}명을 불러올까요?\n(${ids.map(id => member(id).name).join(', ')})`)) return;
+  addDay(ids);
+}
+
+/* ---- 회원분류 변경 ---- */
+function groupSel(m, extra) { return `<select class="gsel" title="회원분류 바꾸기" onclick="event.stopPropagation()" onchange="setGroup('${m.id}',this.value,this)" ${extra || ''}>${GROUPS.map(g => opt(g, m.group)).join('')}</select>`; }
+async function setGroup(id, g, el) {
+  const m = member(id); if (!m || m.group === g) return;
+  if (g === ENDED && !confirm(`${m.name}을(를) 종결회원으로 옮길까요?\n기록은 그대로 남고, '종결회원' 탭에서 따로 볼 수 있어요.`)) { if (el) el.value = m.group; return; }
+  try { const o = await call('apiSave', 'members', { id, group: g }); o.group = normGroup(o.group); upsertLocal('members', o); render(); toast(`${m.name} → ${g}`); }
+  catch (e) { if (el) el.value = m.group; alert('변경 실패: ' + (e.message || e)); }
+}
+function toggleSel(id) { if (state.sel[id]) delete state.sel[id]; else state.sel[id] = true; render(); }
+async function applyBulkGroup() {
+  const ids = Object.keys(state.sel); const g = val('bulkG');
+  if (!ids.length) return toast('회원을 선택하세요');
+  if (!confirm(`${ids.length}명을 '${g}'(으)로 바꿀까요?`)) return;
+  try { const saved = await call('apiBulkSave', 'members', ids.map(id => ({ id, group: g }))); saved.forEach(o => { o.group = normGroup(o.group); upsertLocal('members', o); }); state.sel = {}; state.selMode = false; render(); toast(`${saved.length}명을 ${g}(으)로 바꿨어요`); }
+  catch (e) { alert('변경 실패: ' + (e.message || e)); }
+}
+function memberStats() {
+  const last = {}, cnt = {};
+  D().sessions.forEach(s => { cnt[s.memberId] = (cnt[s.memberId] || 0) + 1; if (!last[s.memberId] || sortSess(s, last[s.memberId]) < 0) last[s.memberId] = s; });
+  return { last, cnt };
+}
+
+/* ---- 종결회원 목록 ---- */
+function viewEnded() {
+  const q = state.eq.toLowerCase(); const st = memberStats();
+  const all = D().members.filter(m => m.group === ENDED);
+  const ms = all.filter(m => (!state.ins || m.instructorId === state.ins) && (!q || (m.name || '').toLowerCase().includes(q) || (m.phone || '').includes(q)))
+    .sort((a, b) => ((st.last[b.id] || {}).date || '').localeCompare((st.last[a.id] || {}).date || '') || a.name.localeCompare(b.name));
+  return `<div class="toolbar">${insChips()}
+      <input type="search" id="eq" placeholder="종결회원 이름 검색" value="${esc(state.eq)}" oninput="state.eq=this.value;rerenderKeep('eq')"></div>
+    <h2>종결회원 <span class="muted">${ms.length}명${ms.length !== all.length ? ' / 전체 ' + all.length + '명' : ''} · 마지막 수업이 최근인 순</span></h2>
+    ${ms.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>이름</th><th>담당</th><th>마지막 수업</th><th>기록</th><th>마지막 특이사항</th><th>분류 (바꾸면 복귀)</th></tr></thead><tbody>${ms.map(m => { const l = st.last[m.id];
+      return `<tr style="cursor:pointer" onclick="openMember('${m.id}')"><td><b>${esc(m.name)}</b></td><td>${esc(insName(m.instructorId))}</td><td style="white-space:nowrap">${l ? sdate(l.date) + ' · ' + esc(roundLabel(l)) : '-'}</td><td>${st.cnt[m.id] || 0}건</td><td><div style="max-width:380px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:#555">${esc(l && l.notes || '')}</div></td><td>${groupSel(m)}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">종결회원이 없어요.</div>`}
+    <div class="legend">수업이 끝난 회원은 회원 목록에서 분류를 '종결회원'으로 바꾸면 여기로 옮겨져요. 다시 등록하면 분류만 바꾸면 회원 목록으로 돌아가요.</div>`;
+}
+function isAdmin() { return state.role !== 'ins'; }
+function insChips(all) {
+  if (!isAdmin()) return '';
+  return `<div class="chips"><button class="chip ${!state.ins ? 'on' : ''}" onclick="setIns('')">전체</button>${insList().map(i => `<button class="chip ${state.ins === i.id ? 'on' : ''}" onclick="setIns('${i.id}')">${esc(i.name)}</button>`).join('')}</div>`;
+}
+function mkOk(m) { const k = state.mk || ''; return !k || (k === '_' ? !m.marketing : m.marketing === k); }
+function setIns(id) { state.ins = id; localStorage.setItem('allphysio_ins', id); render(); }
+function setDate(d) { if (d) { state.date = d; render(); } }
+
+/* ---- 날짜별 차팅 ---- */
+function viewToday() {
+  const list = D().sessions.filter(s => s.date === state.date && (!state.ins || s.instructorId === state.ins))
+    .sort((a, b) => insName(a.instructorId).localeCompare(insName(b.instructorId)) || (member(a.memberId)?.name || '').localeCompare(member(b.memberId)?.name || ''));
+  const nC = list.filter(s => s.type === '상담').length;
+  return `<div class="toolbar">
+      <button class="btn" onclick="setDate(addDays(state.date,-1))">◀</button>
+      <input type="date" value="${state.date}" onchange="setDate(this.value)">
+      <button class="btn" onclick="setDate(addDays(state.date,1))">▶</button>
+      <button class="btn" onclick="setDate(today())">오늘</button>
+      ${insChips()}
+      <button class="btn primary right" onclick="openChart()">+ 차팅 작성</button>
+    </div>
+    <h2>${kdate(state.date)} <span class="muted">차팅 ${list.length}건${nC ? ' · 상담 ' + nC + '건' : ''}</span></h2>
+    ${list.length ? `<div class="grid">${list.map(s => sessCard(s, true)).join('')}</div>` : `<div class="empty">이 날짜에 작성된 차팅이 없어요.<br><br><button class="btn primary" onclick="openChart()">+ 차팅 작성</button></div>`}`;
+}
+function sessCard(s, showMember, q) {
+  const m = member(s.memberId);
+  const sec = (cls, lb, tx) => tx && tx !== '-' ? `<div class="sec ${cls}"><div class="lb">${lb}</div><div class="tx">${hl(tx, q)}</div></div>` : '';
+  return `<div class="card">
+    <div class="chead">
+      ${showMember ? `<span class="name" onclick="openMember('${s.memberId}')">${esc(m ? m.name : '(삭제된 회원)')}</span>` : `<b>${sdate(s.date)}</b>`}
+      ${typeBadge(s)} ${stBadge(s)}
+      <span class="muted" style="font-size:13px">${esc(insName(s.instructorId))}${showMember ? '' : ' · ' + kdate(s.date)}</span>
+      <button class="btn sm right" onclick="openChart('${s.id}')">수정</button>
+    </div>
+    ${sec('seq', '시퀀스 (오늘 한 레슨)', s.sequence)}
+    ${sec('', '당일 특이사항', s.notes)}
+    ${sec('cons', '회원 상담내용', s.consult)}
+    ${sec('home', 'Home exercise', s.homeExercise)}
+  </div>`;
+}
+
+/* ---- 회원 목록 ---- */
+function viewMembers() {
+  const q = state.mq.toLowerCase();
+  const ms = D().members.filter(m => m.group !== ENDED && (!state.ins || m.instructorId === state.ins) && mkOk(m) && (!q || (m.name || '').toLowerCase().includes(q) || (m.phone || '').includes(q)));
+  const { last, cnt } = memberStats();
+  const groups = ACTIVE_GROUPS.concat([...new Set(ms.map(m => m.group).filter(g => g && !GROUPS.includes(g)))]);
+  const nSel = Object.keys(state.sel).length;
+  const sections = groups.map(g => {
+    const arr = ms.filter(m => (m.group || '개인레슨') === g).sort((a, b) => a.name.localeCompare(b.name));
+    if (!arr.length) return '';
+    return `<div class="group"><h3>${esc(g)} <span class="muted">${arr.length}명</span></h3><div class="mlist">${arr.map(m => {
+      const l = last[m.id];
+      return `<div class="mrow ${state.sel[m.id] ? 'sel' : ''}" onclick="${state.selMode ? `toggleSel('${m.id}')` : `openMember('${m.id}')`}">
+        <div class="top"><b>${state.selMode ? `<input type="checkbox" ${state.sel[m.id] ? 'checked' : ''} style="margin-right:6px" onclick="event.stopPropagation();toggleSel('${m.id}')">` : ''}${esc(m.name)}</b><span class="last">${esc(insName(m.instructorId))} ${state.selMode ? '' : groupSel(m)}</span></div>
+        <div class="last">${l ? `최근 ${sdate(l.date)} · ${esc(roundLabel(l))} · 총 ${cnt[m.id]}건` : '아직 차팅 없음'}</div>
+        ${l && l.notes ? `<div class="snip">${esc(l.notes)}</div>` : ''}
+      </div>`;
+    }).join('')}</div></div>`;
+  }).join('');
+  return `<div class="toolbar">${insChips()}
+      <input type="search" id="mq" placeholder="회원 이름 검색" value="${esc(state.mq)}" oninput="state.mq=this.value;rerenderKeep('mq')">
+      <select style="width:auto" title="마케팅활용동의로 걸러보기" onchange="state.mk=this.value;render()">${[['', '마케팅동의: 전체'], ['동의', '동의한 회원'], ['미동의', '미동의 회원'], ['_', '미확인 회원']].map(([v, l]) => opt(v, state.mk || '', l)).join('')}</select>
+      <button class="btn right" onclick="state.selMode=!state.selMode;state.sel={};render()">${state.selMode ? '선택 취소' : '분류 여러 명 바꾸기'}</button>
+      <button class="btn primary" onclick="openMemberForm()">+ 회원 등록</button></div>
+    ${state.selMode ? `<div class="demo" style="background:#eef0e8;border-color:#d6dbc8;color:var(--g2)">바꿀 회원을 눌러서 선택한 뒤, 아래에서 분류를 고르고 [적용]을 누르세요.</div>` : ''}
+    ${sections ? sections + (state.selMode ? `<div class="selbar"><b>${nSel}명 선택</b><select id="bulkG">${GROUPS.map(g => opt(g, '')).join('')}</select><button class="btn primary" onclick="applyBulkGroup()">적용</button><button class="btn" onclick="state.selMode=false;state.sel={};render()">취소</button></div>` : '') : ''}
+    ${sections ? '' : `<div class="empty">등록된 회원이 없어요.<br><br><button class="btn primary" onclick="openMemberForm()">+ 회원 등록</button></div>`}`;
+}
+function rerenderKeep(id) { const el = $(id); const pos = el ? el.selectionStart : 0; render(); const n = $(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } } }
+
+/* ---- 회원 상세 ---- */
+function openMember(id) {
+  if (!state.openTabs.includes(id)) { state.openTabs.push(id); if (state.openTabs.length > 15) state.openTabs.shift(); jset('allphysio_tabs', state.openTabs); }
+  go('member', { memberId: id });
+}
+function viewMember() {
+  const m = member(state.memberId);
+  if (!m) return `<div class="empty">회원을 찾을 수 없어요. <button class="btn" onclick="go('members')">목록으로</button></div>`;
+  const ss = sessionsOf(m.id);
+  const done = ss.filter(s => s.type !== '상담' && (s.status || '완료') === '완료').length;
+  const row = (k, v) => `<div class="row"><div class="k">${k}</div><div class="v">${esc(v || '-')}</div></div>`;
+  let body = '';
+  if (!ss.length) body = `<div class="empty">아직 차팅이 없어요.</div>`;
+  else if (state.mtab === 'timeline') body = `<div class="tl">${ss.map(s => sessCard(s, false)).join('')}</div>`;
+  else if (state.mtab === 'notes') body = `<div class="card notes-list">${ss.filter(s => s.notes || s.consult).map(s => `<div class="it"><div class="d">${sdate(s.date)}<small>${esc(roundLabel(s))}</small></div><div><div class="tx" style="white-space:pre-wrap">${esc(s.notes)}</div>${s.consult ? `<div class="sec cons"><div class="tx">상담: ${esc(s.consult)}</div></div>` : ''}</div></div>`).join('') || '<div class="muted">특이사항이 없어요.</div>'}</div>`;
+  else body = `<div class="tablewrap"><table class="t"><thead><tr><th>회차</th><th>날짜</th><th>상태</th><th>시퀀스</th><th>당일 특이사항</th><th>상담</th><th>Home ex.</th><th></th></tr></thead><tbody>${ss.map(s => `<tr><td>${esc(roundLabel(s))}</td><td style="white-space:nowrap">${sdate(s.date)}</td><td>${esc(s.status || '완료')}</td><td><div class="tx">${esc(s.sequence)}</div></td><td><div class="tx">${esc(s.notes)}</div></td><td><div class="tx">${esc(s.consult)}</div></td><td><div class="tx">${esc(s.homeExercise)}</div></td><td><button class="btn sm" onclick="openChart('${s.id}')">수정</button></td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="toolbar">${m.group === ENDED ? `<button class="btn" onclick="go('ended')">← 종결회원 목록</button>` : `<button class="btn" onclick="go('members')">← 회원 목록</button>`}
+      <button class="btn right" onclick="openReport('${m.id}')">체형·인바디 분석</button>
+      <button class="btn primary" onclick="openChart(null,'${m.id}')">+ 새 차팅</button></div>
+    <h2>${esc(m.name)} ${groupSel(m)}<span class="muted">${esc(insName(m.instructorId))} · 레슨 ${done}회 완료 · 기록 ${ss.length}건</span></h2>
+    <div class="mlayout">
+      <div class="card profile">
+        <div class="chead"><h3>회원 정보 · 목표</h3><button class="btn sm right" onclick="openMemberForm('${m.id}')">수정</button></div>
+        ${row('Subject', m.subject)}${row('Object', m.object)}${row('Long term goal', m.longGoal)}${row('Short term goal', m.shortGoal)}${row('내 타겟', m.target)}${row('회원의 니즈', m.needs)}<div class="row"><div class="k">마케팅활용동의</div><div class="v">${mkSel(m)}</div></div>${row('연락처', m.phone)}${row('메모/병력', m.memo)}
+        <div class="chead" style="margin-top:14px"><h3>체형·인바디 분석</h3><button class="btn sm right" onclick="openReport('${m.id}',null,true)">+ 새 분석</button></div>
+        ${reportsHTML(m)}
+      </div>
+      <div>
+        <div class="toolbar"><div class="tabs2">
+          <button class="${state.mtab === 'timeline' ? 'on' : ''}" onclick="state.mtab='timeline';render()">회차별 기록</button>
+          <button class="${state.mtab === 'notes' ? 'on' : ''}" onclick="state.mtab='notes';render()">특이사항 모아보기</button>
+          <button class="${state.mtab === 'table' ? 'on' : ''}" onclick="state.mtab='table';render()">표로 보기</button>
+        </div></div>
+        ${body}
+      </div>
+    </div>`;
+}
+
+/* ---- 체형·인바디 분석 연결 ---- */
+function openReport(mid, rid, isNew) {
+  const m = member(mid); if (!m) return;
+  const q = new URLSearchParams({ page: 'report', name: m.name, phone: m.phone || '', mid: m.id });
+  if (rid) q.set('rid', rid);
+  if (isNew) q.set('new', '1');
+  window.open((IS_GAS ? state.url : 'Report.html') + '?' + q.toString(), '_blank');
+}
+async function loadReports() {
+  if (!IS_GAS || state.reportsLoading) return;
+  state.reportsLoading = true;
+  try { state.reports = await call('apiReportList'); } catch (e) { state.reports = []; }
+  state.reportsLoading = false;
+  if (state.view === 'member') render();
+}
+function reportsHTML(m) {
+  if (!IS_GAS) return `<div class="muted" style="font-size:13px">구글 시트에 연결하면 여기에 분석 기록이 모여요.</div>`;
+  if (state.reports == null) { loadReports(); return `<div class="muted" style="font-size:13px">불러오는 중...</div>`; }
+  const rs = state.reports.filter(r => (r.info && r.info.memberId === m.id) || (r.info && r.info.name === m.name && (r.info.phone || '') === (m.phone || '')))
+    .sort((a, b) => ((b.inbody && b.inbody.testDate) || b.info.date || '').localeCompare((a.inbody && a.inbody.testDate) || a.info.date || ''));
+  if (!rs.length) return `<div class="muted" style="font-size:13px">아직 분석 기록이 없어요.</div>`;
+  return rs.map(r => { const ib = r.inbody || {}; const kv = [ib.weight && '체중 ' + ib.weight + 'kg', ib.smm && '골격근 ' + ib.smm + 'kg', ib.pbf && '체지방률 ' + ib.pbf + '%'].filter(Boolean).join(' · ');
+    return `<div class="row" style="cursor:pointer" onclick="openReport('${m.id}','${r.id}')"><div class="k">${esc(sdate(ib.testDate || r.info.date || ''))}</div><div class="v">${esc(kv || '체형분석')} <span class="muted" style="font-size:12px">열기 ›</span></div></div>`; }).join('');
+}
+
+/* ---- 기록 검색 ---- */
+function viewSearch() {
+  const q = state.sq.trim();
+  let res = [];
+  if (q) {
+    const ql = q.toLowerCase();
+    res = D().sessions.filter(s => (!state.ins || s.instructorId === state.ins) && [s.sequence, s.notes, s.consult, s.homeExercise, member(s.memberId)?.name].some(t => (t || '').toLowerCase().includes(ql))).sort(sortSess).slice(0, 200);
+  }
+  return `<div class="toolbar"><input type="search" id="sq" placeholder="예: 허리, 프로틴, teaser, 회원이름" value="${esc(state.sq)}" oninput="state.sq=this.value;rerenderKeep('sq')" style="max-width:420px">${insChips()}</div>
+    ${!q ? `<div class="empty">시퀀스·특이사항·상담내용 전체에서 검색해요.</div>` : res.length ? `<h2><span class="muted">${res.length}건</span></h2><div class="grid">${res.map(s => sessCard(s, true, q).replace('<div class="chead">', `<div class="chead"><span class="muted" style="font-size:13px">${sdate(s.date)}</span>`)).join('')}</div>` : `<div class="empty">검색 결과가 없어요.</div>`}`;
+}
+
+/* ---- 설정 ---- */
+function viewSettings() {
+  const logout = `<div class="card"><h3>접속</h3><p class="muted">지금 <b>${esc(isAdmin() ? '대표(전체 보기)' : state.meName + ' (담당 회원만)')}</b>(으)로 접속 중이에요.${isAdmin() ? " 대표 PIN은 구글 시트 '설정' 탭 B1 칸에서 바꿀 수 있어요." : ''}</p>
+      <button class="btn" onclick="logout()">이 기기에서 로그아웃</button></div>`;
+  if (!isAdmin()) return `<div class="card" style="margin-bottom:14px"><h3>내보내기</h3><div class="toolbar"><button class="btn" onclick="exportCsv()">내 담당 회원 차팅 엑셀(CSV) 내보내기</button></div></div>` + logout;
+  return `<div class="card" style="margin-bottom:14px"><div class="chead"><h3>강사 관리 · 선생님별 PIN</h3><button class="btn sm right" onclick="addIns()">+ 강사 추가</button></div>
+      ${insList(true).map(i => `<div class="setrow"><input type="text" value="${esc(i.name)}" onchange="saveIns('${i.id}',{name:this.value})">
+        <input type="text" inputmode="numeric" autocomplete="off" placeholder="PIN 없음(접속 불가)" value="${esc(i.pin || '')}" style="width:150px" title="이 선생님의 접속 PIN" onchange="saveIns('${i.id}',{pin:this.value.trim()})"><span class="muted">PIN</span>
+        <label style="font-size:14px"><input type="checkbox" ${i.active !== 'N' ? 'checked' : ''} onchange="saveIns('${i.id}',{active:this.checked?'Y':'N'})"> 사용 중</label>
+        <input type="number" value="${esc(i.order || 0)}" style="width:70px" title="표시 순서" onchange="saveIns('${i.id}',{order:this.value})"><span class="muted">순서</span></div>`).join('')}
+      <div class="muted" style="margin-top:8px">선생님은 자기 PIN으로 들어오면 <b>자기 담당 회원과 그 차팅만</b> 보여요. 대표 PIN(설정 탭 B1)으로 들어오면 전체가 보여요.<br>퇴사한 강사는 '사용 중' 체크를 해제하면 접속이 막히고, 기존 차팅은 그대로 남아요.</div></div>
+    <div class="card" style="margin-bottom:14px"><h3>데이터 추가로 가져오기</h3>
+      <p class="muted">다른 차트에서 옮긴 파일(.json)의 강사·회원·차팅을 지금 데이터는 그대로 두고 더해요.</p>
+      <label class="btn">추가할 파일 선택<input type="file" accept=".json" style="display:none" onchange="mergeImport(this.files[0])"></label></div>
+    <div class="card" style="margin-bottom:14px"><h3>백업 · 복원</h3>
+      <p class="muted">구글 시트에 자동 저장되지만, 가끔 백업 파일을 받아두면 안전해요.</p>
+      <div class="toolbar"><button class="btn" onclick="backup()">백업 파일 다운로드 (.json)</button>
+      <label class="btn">백업 파일로 복원<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>
+      <button class="btn" onclick="exportCsv()">차팅 엑셀(CSV) 내보내기</button></div></div>` + logout;
+}
+function logout() { localStorage.removeItem('allphysio_pin'); localStorage.removeItem('allphysio_ins'); PIN = ''; state.ins = ''; state.openTabs = []; jset('allphysio_tabs', []); reload(); }
+async function mergeImport(file) {
+  if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    const n = (d.instructors || []).length, m = (d.members || []).length, s = (d.sessions || []).length;
+    if (!confirm(`강사 ${n}명, 회원 ${m}명, 차팅 ${s}건을 추가할까요? (기존 데이터는 그대로 있어요. 같은 ID가 있으면 덮어써요)`)) return;
+    if (n) await call('apiBulkSave', 'instructors', d.instructors);
+    if (m) await call('apiBulkSave', 'members', d.members);
+    if (s) await call('apiBulkSave', 'sessions', d.sessions);
+    await reload(); toast('추가했어요');
+  } catch (e) { alert('가져오기 실패: ' + (e.message || e)); }
+}
+/* ---- 마케팅활용동의 ---- */
+const MK = ['', '동의', '미동의'];
+function mkSel(m) { return `<select class="gsel" style="${m.marketing === '동의' ? 'background:#e7f2e5;color:#3f7a3a' : m.marketing === '미동의' ? 'background:#f6e6e3;color:#a2473e' : 'background:#f1f0ec;color:#7b786f'}" onclick="event.stopPropagation()" onchange="setMk('${m.id}',this.value,this)">${MK.map(v => opt(v, m.marketing || '', v || '미확인')).join('')}</select>`; }
+async function setMk(id, v, el) {
+  const m = member(id); if (!m) return;
+  try { const o = await call('apiSave', 'members', { id, marketing: v }); o.group = normGroup(o.group); upsertLocal('members', o); render(); toast(`${m.name} 마케팅활용동의: ${v || '미확인'}`); }
+  catch (e) { if (el) el.value = m.marketing || ''; alert('변경 실패: ' + (e.message || e)); }
+}
+async function addIns() { const n = prompt('강사 이름 (예: 김OOT)'); if (!n) return; const o = await call('apiSave', 'instructors', { name: n.trim(), order: String(D().instructors.length), active: 'Y' }); upsertLocal('instructors', o); render(); toast('강사를 추가했어요'); }
+async function saveIns(id, patch) { const cur = D().instructors.find(i => i.id === id); const o = await call('apiSave', 'instructors', Object.assign({}, cur, patch)); upsertLocal('instructors', o); render(); toast('저장했어요'); }
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+function backup() { download(`올피지오차트_백업_${today()}.json`, JSON.stringify(D(), null, 1), 'application/json'); }
+function exportCsv() {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = [['날짜', '회원', '강사', '구분', '회차', '상태', '시퀀스', '당일 특이사항', '상담내용', 'Home exercise']];
+  D().sessions.slice().sort(sortSess).forEach(s => rows.push([s.date, member(s.memberId)?.name, insName(s.instructorId), s.type, s.round, s.status, s.sequence, s.notes, s.consult, s.homeExercise]));
+  download(`올피지오차트_${today()}.csv`, '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv');
+}
+function restore(file) {
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!d.members || !d.sessions) throw new Error('형식이 맞지 않아요');
+      if (!confirm(`회원 ${d.members.length}명, 차팅 ${d.sessions.length}건으로 전체 데이터를 바꿉니다. 지금 데이터는 지워져요. 진행할까요?`)) return;
+      await call('apiReplaceAll', d); await reload(); toast('복원했어요');
+    } catch (e) { alert('복원 실패: ' + (e.message || e)); }
+  };
+  r.readAsText(file);
+}
+
+/* ================= 입력창 ================= */
+function closeModal() { $('modal').innerHTML = ''; document.body.style.overflow = ''; }
+function modal(html) { $('modal').innerHTML = `<div class="ov" onmousedown="if(event.target===this&&confirm('작성 중인 내용을 닫을까요?'))closeModal()"><div class="modal">${html}</div></div>`; document.body.style.overflow = 'hidden'; }
+const opt = (v, cur, label) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label ?? v)}</option>`;
+
+function nextRound(mid, type) {
+  const nums = D().sessions.filter(s => s.memberId === mid && (s.type || '레슨') === type).map(s => parseInt(s.round, 10)).filter(n => !isNaN(n));
+  return nums.length ? Math.max(...nums) + 1 : 1;
+}
+function openChart(id, presetMember) {
+  const s = id ? D().sessions.find(x => x.id === id) : null;
+  const mid = s ? s.memberId : (presetMember || '');
+  const m = member(mid);
+  const type = s ? (s.type || '레슨') : (m && m.group === TRIAL ? '체험' : '레슨');
+  const memberOpts = insList(true).map(i => {
+    const ms = D().members.filter(x => x.instructorId === i.id && (x.group !== ENDED || x.id === mid)).sort((a, b) => a.name.localeCompare(b.name));
+    return ms.length ? `<optgroup label="${esc(i.name)}">${ms.map(x => opt(x.id, mid, x.name + (x.group && x.group !== '개인레슨' ? ' (' + x.group + ')' : ''))).join('')}</optgroup>` : '';
+  }).join('') + (() => { const ms = D().members.filter(x => !D().instructors.find(i => i.id === x.instructorId)); return ms.length ? `<optgroup label="담당 미지정">${ms.map(x => opt(x.id, mid, x.name)).join('')}</optgroup>` : ''; })();
+  modal(`<h3>${s ? '차팅 수정' : '새 차팅 작성'}</h3>
+    <div class="fgrid">
+      <div class="f"><label>회원</label><select id="f_member" onchange="onChartMember()"><option value="">회원 선택</option>${memberOpts}</select></div>
+      <div class="f"><label>날짜</label><input type="date" id="f_date" value="${s ? s.date : state.date}"></div>
+      <div class="f"><label>구분</label><select id="f_type" onchange="onChartType()">${TYPES.map(t => opt(t, type)).join('')}</select></div>
+      <div class="f"><label>회차 <span class="hint">(자동 계산, 수정 가능)</span></label><input type="number" id="f_round" value="${s ? esc(s.round) : (mid && type !== '상담' ? nextRound(mid, type) : '')}"></div>
+      <div class="f"><label>상태</label><select id="f_status">${STATUSES.map(t => opt(t, s ? (s.status || '완료') : '완료')).join('')}</select></div>
+      <div class="f"><label>수업 강사</label><select id="f_ins">${insList(true).map(i => opt(i.id, s ? s.instructorId : (m ? m.instructorId : state.ins), i.name)).join('')}</select></div>
+      <div class="f full"><label>시퀀스 (오늘 한 레슨) <button type="button" class="btn sm" style="margin-left:6px" onclick="loadPrevSeq()">지난 시퀀스 불러오기</button></label><textarea id="f_seq" rows="7" placeholder="B-leg stretch ser(bar, vari).&#10;R-quadruped(long box, vari).">${esc(s ? s.sequence : '')}</textarea></div>
+      <div class="f full"><label>당일 특이사항 <span class="hint">(컨디션, 통증, 회원이 한 말 등)</span></label><textarea id="f_notes" rows="4">${esc(s ? s.notes : '')}</textarea></div>
+      <div class="f full"><label>회원 상담내용 <span class="hint">(재등록, 일정, 요청사항 등 / 없으면 비워두세요)</span></label><textarea id="f_consult" rows="3">${esc(s ? s.consult : '')}</textarea></div>
+      <div class="f full"><label>Home exercise</label><textarea id="f_home" rows="2">${esc(s ? s.homeExercise : '')}</textarea></div>
+    </div>
+    <div class="mfoot">
+      ${s ? `<button class="btn danger" onclick="delChart('${s.id}')">삭제</button>` : ''}
+      <button class="btn right" onclick="closeModal()">취소</button>
+      <button class="btn primary" id="saveBtn" onclick="saveChart('${s ? s.id : ''}')">저장</button>
+    </div>`);
+  setTimeout(() => { const f = $(mid ? 'f_seq' : 'f_member'); f && f.focus(); }, 30);
+}
+function onChartMember() {
+  const m = member(val('f_member')); if (!m) return;
+  if (m.instructorId) $('f_ins').value = m.instructorId;
+  if (m.group === TRIAL) $('f_type').value = '체험';
+  onChartType();
+}
+function onChartType() { const mid = val('f_member'); const t = val('f_type'); $('f_round').value = t === '상담' || !mid ? '' : nextRound(mid, t); }
+function loadPrevSeq() {
+  const mid = val('f_member'); if (!mid) return toast('회원을 먼저 선택하세요');
+  const prev = sessionsOf(mid).find(s => s.sequence);
+  if (!prev) return toast('이전 시퀀스가 없어요');
+  if (val('f_seq') && !confirm('지금 입력한 시퀀스를 지난 시퀀스로 바꿀까요?')) return;
+  $('f_seq').value = prev.sequence;
+  if (!val('f_home') && prev.homeExercise) $('f_home').value = prev.homeExercise;
+  toast(`${sdate(prev.date)} ${roundLabel(prev)} 시퀀스를 불러왔어요`);
+}
+async function saveChart(id) {
+  const o = { memberId: val('f_member'), date: val('f_date'), type: val('f_type'), round: val('f_round'), status: val('f_status'), instructorId: val('f_ins'), sequence: val('f_seq'), notes: val('f_notes'), consult: val('f_consult'), homeExercise: val('f_home') };
+  if (!o.memberId) return toast('회원을 선택하세요');
+  if (!o.date) return toast('날짜를 입력하세요');
+  if (id) o.id = id; else o.author = insName(o.instructorId);
+  $('saveBtn').disabled = true;
+  try { const saved = await call('apiSave', 'sessions', o); upsertLocal('sessions', saved); closeModal(); render(); toast('저장했어요'); }
+  catch (e) { $('saveBtn').disabled = false; alert('저장 실패: ' + (e.message || e) + '\n인터넷 연결을 확인하고 다시 저장해주세요. (작성 내용은 그대로 있어요)'); }
+}
+async function delChart(id) {
+  if (!confirm('이 차팅을 삭제할까요? 되돌릴 수 없어요.')) return;
+  await call('apiDelete', 'sessions', id); D().sessions = D().sessions.filter(s => s.id !== id); closeModal(); render(); toast('삭제했어요');
+}
+
+function openMemberForm(id) {
+  const m = id ? member(id) : null;
+  const ta = (fid, lb, v, hint) => `<div class="f full"><label>${lb}${hint ? ` <span class="hint">${hint}</span>` : ''}</label><textarea id="${fid}" rows="2">${esc(v || '')}</textarea></div>`;
+  modal(`<h3>${m ? '회원 정보 수정' : '회원 등록'}</h3>
+    <div class="fgrid">
+      <div class="f"><label>이름</label><input type="text" id="m_name" value="${esc(m ? m.name : '')}" placeholder="홍길동님"></div>
+      <div class="f"><label>연락처 <span class="hint">(선택)</span></label><input type="text" id="m_phone" value="${esc(m ? m.phone : '')}"></div>
+      <div class="f"><label>담당 강사${isAdmin() ? '' : ' <span class="hint">(변경은 대표만)</span>'}</label><select id="m_ins" ${isAdmin() ? '' : 'disabled'}>${insList(true).map(i => opt(i.id, m ? m.instructorId : (isAdmin() ? state.ins : state.me), i.name)).join('')}</select></div>
+      <div class="f"><label>마케팅활용동의</label><select id="m_mk">${MK.map(v => opt(v, m ? (m.marketing || '') : '', v || '미확인')).join('')}</select></div>
+      <div class="f"><label>분류</label><select id="m_group">${GROUPS.map(g => opt(g, m ? (m.group || '개인레슨') : '개인레슨')).join('')}</select></div>
+      ${ta('m_subject', 'Subject', m && m.subject, '(직업, 생활습관 등)')}
+      ${ta('m_object', 'Object', m && m.object, '(체형·통증 평가)')}
+      ${ta('m_long', 'Long term goal', m && m.longGoal)}
+      ${ta('m_short', 'Short term goal', m && m.shortGoal)}
+      ${ta('m_target', '내 타겟', m && m.target)}
+      ${ta('m_needs', '회원의 니즈', m && m.needs)}
+      ${ta('m_memo', '메모 / 병력 / 첫 상담 요약', m && m.memo)}
+    </div>
+    <div class="mfoot">
+      ${m && isAdmin() ? `<button class="btn danger" onclick="delMember('${m.id}')">회원 삭제</button>` : ''}
+      <button class="btn right" onclick="closeModal()">취소</button>
+      <button class="btn primary" id="saveBtn" onclick="saveMember('${m ? m.id : ''}')">저장</button>
+    </div>`);
+  setTimeout(() => $('m_name').focus(), 30);
+}
+async function saveMember(id) {
+  const o = { name: val('m_name'), phone: val('m_phone'), marketing: $('m_mk').value, group: val('m_group'), subject: val('m_subject'), object: val('m_object'), longGoal: val('m_long'), shortGoal: val('m_short'), target: val('m_target'), needs: val('m_needs'), memo: val('m_memo') };
+  if (!o.name) return toast('이름을 입력하세요');
+  if (isAdmin()) o.instructorId = val('m_ins');
+  if (id) o.id = id;
+  $('saveBtn').disabled = true;
+  try { const saved = await call('apiSave', 'members', o); upsertLocal('members', saved); closeModal(); if (!id) openMember(saved.id); else render(); toast('저장했어요'); }
+  catch (e) { $('saveBtn').disabled = false; alert('저장 실패: ' + (e.message || e)); }
+}
+async function delMember(id) {
+  const n = sessionsOf(id).length;
+  if (!confirm(`회원과 차팅 ${n}건이 모두 삭제돼요. 수업이 끝난 회원은 삭제 대신 분류를 '종결회원'으로 바꾸는 걸 추천해요.\n\n정말 삭제할까요?`)) return;
+  await call('apiDelete', 'members', id); D().members = D().members.filter(m => m.id !== id); D().sessions = D().sessions.filter(s => s.memberId !== id); closeModal(); go('members'); toast('삭제했어요');
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('modal').innerHTML && confirm('작성 중인 내용을 닫을까요?')) closeModal(); });
+reload();
+</script>
+</body>
+</html>
