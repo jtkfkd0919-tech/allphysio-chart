@@ -226,6 +226,7 @@ const Demo = (function () {
   const now = () => new Date().toISOString().slice(0, 19);
   return {
     apiLoad() { return Object.assign(clone(get()), { pinRequired: false, role: 'admin' }); },
+  apiLoginList() { return [{ id: 'admin', name: '대표' }]; },
     apiSave(pin, key, obj) {
       const d = get(); const arr = d[key]; obj = Object.assign({}, obj);
       if (!obj.id) obj.id = Math.random().toString(36).slice(2, 14);
@@ -310,17 +311,36 @@ async function reload(manual) {
     if (manual) toast('최신 내용으로 불러왔어요');
     render();
   } catch (e) {
-    if (String(e && e.message || e).indexOf('PIN_REQUIRED') >= 0) return showPin();
+    const em = String(e && e.message || e);
+    if (em.indexOf('PIN_') >= 0) {
+      const who = localStorage.getItem('allphysio_who') || '';
+      if (em.indexOf('PIN_LOCKED') >= 0 || em.indexOf('PIN_WRONG') >= 0) { PIN = ''; localStorage.removeItem('allphysio_pin'); }
+      if (em.indexOf('PIN_LOCKED') >= 0) return showPin(who === 'admin' ? 'PIN을 여러 번 틀려서 잠겼어요. 구글 시트 \'설정\' 탭의 B3 칸을 지우면 풀려요.' : 'PIN을 여러 번 틀려서 잠겼어요. 대표님께 PIN 재설정을 요청해 주세요.');
+      const m = em.match(/PIN_WRONG:(\d+)/);
+      if (m) return showPin(`PIN이 맞지 않아요. ${m[1]}번 더 틀리면 잠겨요.`);
+      return showPin();
+    }
     $('app').innerHTML = `<div class="empty">불러오기 실패: ${esc(e && e.message || e)}<br><br><button class="btn" onclick="reload()">다시 시도</button></div>`;
   }
 }
-function showPin() {
-  $('app').innerHTML = `<div class="pinbox card"><h3>접속 PIN 입력</h3><div class="muted">내 PIN을 입력하세요<br>(선생님은 담당 회원만, 대표는 전체가 보여요)</div>
-    <input type="password" id="pin" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')submitPin()">
-    <button class="btn primary" style="width:100%" onclick="submitPin()">들어가기</button></div>`;
+async function showPin(msg) {
+  let list = [];
+  try { list = await call('apiLoginList'); } catch (e) { }
+  const last = localStorage.getItem('allphysio_who') || '';
+  $('app').innerHTML = `<div class="pinbox card"><h3>접속하기</h3><div class="muted">내 이름을 고르고 PIN을 입력하세요<br>(선생님은 담당 회원만, 대표는 전체가 보여요)</div>
+    <select id="who" style="margin-top:10px">${list.length ? list.map(w => opt(w.id, last || (list[1] ? list[1].id : 'admin'), w.name)).join('') : '<option value="admin">대표</option>'}</select>
+    <input type="password" id="pin" inputmode="numeric" autocomplete="off" placeholder="PIN" onkeydown="if(event.key==='Enter')submitPin()">
+    ${msg ? `<div style="color:#c9635a;font-size:13px;margin:6px 0">${esc(msg)}</div>` : ''}
+    <button class="btn primary" style="width:100%" onclick="submitPin()">들어가기</button>
+    <div class="muted" style="font-size:12px;margin-top:8px">PIN을 5번 연속 틀리면 잠겨요.</div></div>`;
   setTimeout(() => $('pin') && $('pin').focus(), 50);
 }
-function submitPin() { PIN = val('pin'); localStorage.setItem('allphysio_pin', PIN); reload(); }
+function submitPin() {
+  const who = $('who') ? $('who').value : 'admin', p = val('pin');
+  if (!p) return toast('PIN을 입력하세요');
+  localStorage.setItem('allphysio_who', who);
+  PIN = who + '|' + p; localStorage.setItem('allphysio_pin', PIN); reload();
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.loadedAt && Date.now() - state.loadedAt > 60000 && !$('modal').innerHTML) reload(); });
 
 /* ================= 화면 ================= */
@@ -670,10 +690,12 @@ function viewSettings() {
   if (!isAdmin()) return `<div class="card" style="margin-bottom:14px"><h3>내보내기</h3><div class="toolbar"><button class="btn" onclick="exportCsv()">내 담당 회원 차팅 엑셀(CSV) 내보내기</button></div></div>` + logout;
   return `<div class="card" style="margin-bottom:14px"><div class="chead"><h3>강사 관리 · 선생님별 PIN</h3><button class="btn sm right" onclick="addIns()">+ 강사 추가</button></div>
       ${insList(true).map(i => `<div class="setrow"><input type="text" value="${esc(i.name)}" onchange="saveIns('${i.id}',{name:this.value})">
-        <input type="text" inputmode="numeric" autocomplete="off" placeholder="PIN 없음(접속 불가)" value="${esc(i.pin || '')}" style="width:150px" title="이 선생님의 접속 PIN" onchange="saveIns('${i.id}',{pin:this.value.trim()})"><span class="muted">PIN</span>
+        <span style="font-size:14px;min-width:150px">${i.pin ? 'PIN ' + esc(i.pin) : '<span class="muted">PIN 없음(접속 불가)</span>'}
+          ${i.locked ? `<b style="color:#c9635a">· 잠김</b>` : (+i.fails ? `<span class="muted">· ${esc(i.fails)}번 틀림</span>` : '')}</span>
+        <button class="btn sm ${i.locked ? 'primary' : ''}" onclick="resetPin('${i.id}')">PIN 재설정</button>
         <label style="font-size:14px"><input type="checkbox" ${i.active !== 'N' ? 'checked' : ''} onchange="saveIns('${i.id}',{active:this.checked?'Y':'N'})"> 사용 중</label>
         <input type="number" value="${esc(i.order || 0)}" style="width:70px" title="표시 순서" onchange="saveIns('${i.id}',{order:this.value})"><span class="muted">순서</span></div>`).join('')}
-      <div class="muted" style="margin-top:8px">선생님은 자기 PIN으로 들어오면 <b>자기 담당 회원과 그 차팅만</b> 보여요. 대표 PIN(설정 탭 B1)으로 들어오면 전체가 보여요.<br>퇴사한 강사는 '사용 중' 체크를 해제하면 접속이 막히고, 기존 차팅은 그대로 남아요.</div></div>
+      <div class="muted" style="margin-top:8px">선생님은 자기 PIN으로 들어오면 <b>자기 담당 회원과 그 차팅만</b> 보여요. 대표 PIN(설정 탭 B1)으로 들어오면 전체가 보여요.<br>PIN을 5번 연속 틀리면 잠겨요. 선생님이 잠기면 여기서 [PIN 재설정]을 누르면 풀려요. 대표 PIN이 잠기면 구글 시트 '설정' 탭 B3 칸을 지우면 풀려요.<br>퇴사한 강사는 '사용 중' 체크를 해제하면 접속이 막히고, 기존 차팅은 그대로 남아요.</div></div>
     <div class="card" style="margin-bottom:14px"><h3>데이터 추가로 가져오기</h3>
       <p class="muted">다른 차트에서 옮긴 파일(.json)의 강사·회원·차팅을 지금 데이터는 그대로 두고 더해요.</p>
       <label class="btn">추가할 파일 선택<input type="file" accept=".json" style="display:none" onchange="mergeImport(this.files[0])"></label></div>
@@ -705,6 +727,16 @@ async function setMk(id, v, el) {
   catch (e) { if (el) el.value = m.marketing || ''; alert('변경 실패: ' + (e.message || e)); }
 }
 async function addIns() { const n = prompt('강사 이름 (예: 김OOT)'); if (!n) return; const o = await call('apiSave', 'instructors', { name: n.trim(), order: String(D().instructors.length), active: 'Y' }); upsertLocal('instructors', o); render(); toast('강사를 추가했어요'); }
+async function resetPin(id) {
+  const i = D().instructors.find(x => x.id === id); if (!i) return;
+  const used = D().instructors.map(x => String(x.pin || ''));
+  let sug; do { sug = String(100000 + Math.floor(Math.random() * 900000)); } while (used.includes(sug));
+  const p = prompt(`${i.name} 선생님의 새 PIN (숫자 4자리 이상)\n바꾸면 잠금도 풀려요.`, sug);
+  if (p === null) return;
+  if (!/^\d{4,}$/.test(p.trim())) return alert('숫자 4자리 이상으로 입력해 주세요.');
+  try { await saveIns(id, { pin: p.trim() }); await reload(); alert(`${i.name} 선생님 새 PIN: ${p.trim()}\n선생님께 알려주세요.`); }
+  catch (e) { alert('PIN 재설정 실패: ' + (e.message || e)); }
+}
 async function saveIns(id, patch) { const cur = D().instructors.find(i => i.id === id); const o = await call('apiSave', 'instructors', Object.assign({}, cur, patch)); upsertLocal('instructors', o); render(); toast('저장했어요'); }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 function backup() { download(`올피지오차트_백업_${today()}.json`, JSON.stringify(D(), null, 1), 'application/json'); }

@@ -353,7 +353,7 @@ state=blank();
    ========================================================= */
 const GAS=!!(window.google&&google.script&&google.script.run);
 function gcall(fn,...a){const run=pin=>new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](pin,...a));
-  return run(localStorage.getItem('allphysio_pin')||'').catch(e=>{if(String(e&&e.message||e).indexOf('PIN_REQUIRED')<0)throw e;const p=prompt('접속 PIN을 입력하세요');if(!p)throw e;localStorage.setItem('allphysio_pin',p);return run(p)})}
+  return run(localStorage.getItem('allphysio_pin')||'').catch(e=>{if(String(e&&e.message||e).indexOf('PIN_')<0)throw e;alert('접속이 끊겼어요. 회원차트 화면에서 다시 로그인한 뒤 열어주세요.');throw e})}
 let listCache=null;
 const RS={
   async list(force){if(GAS){if(!listCache||force)listCache=await gcall('apiReportList');return listCache}return store('readonly',s=>s.getAll())},
