@@ -298,7 +298,7 @@ async function reload(manual) {
     state.loadedAt = Date.now();
     state.role = d.role || 'admin'; state.me = d.me || ''; state.meName = d.meName || '';
     if (!isAdmin()) state.ins = '';
-    if ($('who')) $('who').textContent = isAdmin() ? '대표 · 전체 보기' : state.meName + ' 선생님';
+    if ($('who')) $('who').textContent = isAdmin() ? (state.meName ? state.meName + ' · 대표 권한' : '대표 · 전체 보기') : state.meName + ' 선생님';
     // 회원분류 이름 정리 (체험수업→체험레슨, 종결→종결회원)
     const fix = state.data.members.filter(m => normGroup(m.group) !== m.group).map(m => ({ id: m.id, group: normGroup(m.group) }));
     state.data.members.forEach(m => m.group = normGroup(m.group));
@@ -694,8 +694,9 @@ function viewSettings() {
           ${i.locked ? `<b style="color:#c9635a">· 잠김</b>` : (+i.fails ? `<span class="muted">· ${esc(i.fails)}번 틀림</span>` : '')}</span>
         <button class="btn sm ${i.locked ? 'primary' : ''}" onclick="resetPin('${i.id}')">PIN 재설정</button>
         <label style="font-size:14px"><input type="checkbox" ${i.active !== 'N' ? 'checked' : ''} onchange="saveIns('${i.id}',{active:this.checked?'Y':'N'})"> 사용 중</label>
+        <label style="font-size:14px" title="체크하면 이 선생님 PIN으로도 대표처럼 전체 회원·설정을 관리해요"><input type="checkbox" ${String(i.admin || '').toUpperCase() === 'Y' ? 'checked' : ''} onchange="if(!this.checked||confirm('${esc(i.name)} 선생님에게 대표 권한(전체 회원 보기, 강사·PIN 관리, 삭제, 백업/복원)을 줄까요?'))saveIns('${i.id}',{admin:this.checked?'Y':''});else this.checked=false"> 대표 권한</label>
         <input type="number" value="${esc(i.order || 0)}" style="width:70px" title="표시 순서" onchange="saveIns('${i.id}',{order:this.value})"><span class="muted">순서</span></div>`).join('')}
-      <div class="muted" style="margin-top:8px">선생님은 자기 PIN으로 들어오면 <b>자기 담당 회원과 그 차팅만</b> 보여요. 대표 PIN(설정 탭 B1)으로 들어오면 전체가 보여요.<br>PIN을 5번 연속 틀리면 잠겨요. 선생님이 잠기면 여기서 [PIN 재설정]을 누르면 풀려요. 대표 PIN이 잠기면 구글 시트 '설정' 탭 B3 칸을 지우면 풀려요.<br>퇴사한 강사는 '사용 중' 체크를 해제하면 접속이 막히고, 기존 차팅은 그대로 남아요.</div></div>
+      <div class="muted" style="margin-top:8px">선생님은 자기 PIN으로 들어오면 <b>자기 담당 회원과 그 차팅만</b> 보여요. 대표 PIN(설정 탭 B1)으로 들어오면 전체가 보여요.<br>'대표 권한'에 체크한 선생님은 자기 PIN으로 들어와도 대표와 똑같이 전체를 보고 관리할 수 있어요.<br>PIN을 5번 연속 틀리면 잠겨요. 선생님이 잠기면 여기서 [PIN 재설정]을 누르면 풀려요. 대표 PIN이 잠기면 구글 시트 '설정' 탭 B3 칸을 지우면 풀려요.<br>퇴사한 강사는 '사용 중' 체크를 해제하면 접속이 막히고, 기존 차팅은 그대로 남아요.</div></div>
     <div class="card" style="margin-bottom:14px"><h3>데이터 추가로 가져오기</h3>
       <p class="muted">다른 차트에서 옮긴 파일(.json)의 강사·회원·차팅을 지금 데이터는 그대로 두고 더해요.</p>
       <label class="btn">추가할 파일 선택<input type="file" accept=".json" style="display:none" onchange="mergeImport(this.files[0])"></label></div>
