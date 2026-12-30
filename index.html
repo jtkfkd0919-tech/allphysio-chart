@@ -632,7 +632,7 @@ function viewMember() {
       <div class="card profile">
         <div class="chead"><h3>회원 정보 · 목표</h3><button class="btn sm right" onclick="openMemberForm('${m.id}')">수정</button></div>
         ${row('Subject', m.subject)}${row('Object', m.object)}${row('Long term goal', m.longGoal)}${row('Short term goal', m.shortGoal)}${row('내 타겟', m.target)}${row('회원의 니즈', m.needs)}<div class="row"><div class="k">마케팅활용동의</div><div class="v">${mkSel(m)}</div></div>${row('연락처', m.phone)}${row('메모/병력', m.memo)}
-        <div class="chead" style="margin-top:14px"><h3>체형·인바디 분석</h3><button class="btn sm right" onclick="openReport('${m.id}',null,true)">+ 새 분석</button></div>
+        <div class="chead" style="margin-top:14px"><h3>체형·인바디 분석</h3><button class="btn sm right" onclick="openReport('${m.id}',null,false,true)" title="체형분석 없이 인바디만 날짜별로 추가">+ 인바디만 추가</button><button class="btn sm" onclick="openReport('${m.id}',null,true)">+ 새 분석</button></div>
         ${reportsHTML(m)}
       </div>
       <div>
@@ -647,11 +647,12 @@ function viewMember() {
 }
 
 /* ---- 체형·인바디 분석 연결 ---- */
-function openReport(mid, rid, isNew) {
+function openReport(mid, rid, isNew, ibOnly) {
   const m = member(mid); if (!m) return;
   const q = new URLSearchParams({ page: 'report', name: m.name, phone: m.phone || '', mid: m.id });
   if (rid) q.set('rid', rid);
   if (isNew) q.set('new', '1');
+  if (ibOnly) q.set('ib', 'new');
   window.open((IS_GAS ? state.url : 'Report.html') + '?' + q.toString(), '_blank');
 }
 async function loadReports() {
@@ -668,7 +669,8 @@ function reportsHTML(m) {
     .sort((a, b) => ((b.inbody && b.inbody.testDate) || b.info.date || '').localeCompare((a.inbody && a.inbody.testDate) || a.info.date || ''));
   if (!rs.length) return `<div class="muted" style="font-size:13px">아직 분석 기록이 없어요.</div>`;
   return rs.map(r => { const ib = r.inbody || {}; const kv = [ib.weight && '체중 ' + ib.weight + 'kg', ib.smm && '골격근 ' + ib.smm + 'kg', ib.pbf && '체지방률 ' + ib.pbf + '%'].filter(Boolean).join(' · ');
-    return `<div class="row" style="cursor:pointer" onclick="openReport('${m.id}','${r.id}')"><div class="k">${esc(sdate(ib.testDate || r.info.date || ''))}</div><div class="v">${esc(kv || '체형분석')} <span class="muted" style="font-size:12px">열기 ›</span></div></div>`; }).join('');
+    const nIb = (r.ibs || []).filter(x => x.weight || x.smm || x.pbf).length;
+    return `<div class="row" style="cursor:pointer" onclick="openReport('${m.id}','${r.id}')"><div class="k">${esc(sdate(ib.testDate || r.info.date || ''))}</div><div class="v">${esc(kv || '체형분석')}${nIb > 1 ? ` <span class="muted" style="font-size:12px">· 인바디 ${nIb}회</span>` : ''} <span class="muted" style="font-size:12px">열기 ›</span></div></div>`; }).join('');
 }
 
 /* ---- 기록 검색 ---- */

@@ -244,6 +244,13 @@ input.auto,select.auto{background:#fff6c7;border-color:#e9c46a}
 <section class="tab" id="tab-inbody">
   <h2>InBody 270 결과 입력</h2>
   <div class="panel">
+    <b style="font-size:13px">인바디 측정 날짜</b>
+    <div id="ibTabs" class="stabs"></div>
+    <button id="bIbAdd" class="primary">+ 새 인바디 날짜</button>
+    <button id="bIbDel" style="color:#c9635a">이 날짜 삭제</button>
+    <span class="hint" style="flex-basis:100%">인바디는 체형분석과 따로 날짜별로 쌓여요. 인바디만 찍은 날은 '+ 새 인바디 날짜'를 누르고 검사일시와 수치만 입력한 뒤 저장하면 돼요. 아래 신체변화 그래프에 모든 날짜가 함께 나와요.</span>
+  </div>
+  <div class="panel">
     <label class="btn" style="background:var(--accent);color:#fff;border-color:var(--accent)">결과지 사진 첨부<input type="file" accept="image/*" id="fSheet" hidden></label>
     <div class="hint" style="flex:1;min-width:300px">결과지 사진을 첨부하면 입력칸 위에 띄워놓고 보면서 입력할 수 있어요. 사진은 상담 기록에 함께 저장돼요.</div>
   </div>
@@ -340,8 +347,13 @@ function blankView(){return{custom:[],adding:null,full:null,fullImg:null,crop:nu
 function blankSession(date,extras=[]){const s={id:sid(),date:date||today(),label:'',extraViews:extras.map(e=>({...e})),posture:{}};[...BASE,...s.extraViews].forEach(v=>s.posture[v.id]=blankView());return s}
 function blank(){
   const s0=blankSession(today());
-  const s={id:null,info:{gender:'F',date:today()},inbody:{},comment:'',ibPhoto:null,sessions:[s0],curId:s0.id,cmp:{a:null,b:null},rpMode:'cur'};
+  const i0={id:sid(),inbody:{},ibPhoto:null};
+  const s={id:null,info:{gender:'F',date:today()},comment:'',sessions:[s0],curId:s0.id,inbodies:[i0],ibCur:i0.id,cmp:{a:null,b:null},rpMode:'cur'};
   s.curS=function(){return this.sessions.find(x=>x.id===this.curId)||this.sessions[0]};
+  // 인바디는 체형분석과 따로 날짜별로 여러 번 저장: state.inbodies[] 각각 {id,inbody,ibPhoto}
+  s.curI=function(){return this.inbodies.find(x=>x.id===this.ibCur)||this.inbodies[0]};
+  Object.defineProperty(s,'inbody',{get(){return this.curI().inbody},set(x){this.curI().inbody=x||{}}});
+  Object.defineProperty(s,'ibPhoto',{get(){return this.curI().ibPhoto},set(x){this.curI().ibPhoto=x||null}});
   Object.defineProperty(s,'posture',{get(){return this.curS().posture}});
   Object.defineProperty(s,'extraViews',{get(){return this.curS().extraViews},set(x){this.curS().extraViews=x}});
   return s;
@@ -368,7 +380,9 @@ const serView=st=>({full:st.full,crop:st.crop,src:st.src,clean:st.clean,pts:st.p
 function serialize(){
   readForm();
   const sessions=state.sessions.map(s=>({id:s.id,date:s.date,label:s.label,extraViews:s.extraViews||[],posture:Object.fromEntries(viewsOf(s).filter(v=>s.posture[v.id]).map(v=>[v.id,serView(s.posture[v.id])]))}));
-  return {id:state.id,savedAt:new Date().toISOString(),info:state.info,inbody:state.inbody,comment:state.comment,ibPhoto:state.ibPhoto,sessions,curId:state.curId};
+  const ibs=state.inbodies.filter(e=>ibHas(e.inbody)||e.ibPhoto||e.id===state.ibCur).map(e=>({id:e.id,inbody:e.inbody,ibPhoto:e.ibPhoto}));
+  const latest=sortedIB().filter(e=>ibHas(e.inbody)).at(-1);
+  return {id:state.id,savedAt:new Date().toISOString(),info:state.info,inbody:latest?latest.inbody:{},comment:state.comment,ibPhoto:null,inbodies:ibs,ibCur:state.ibCur,sessions,curId:state.curId};
 }
 async function refreshList(){
   const recs=(await allRecords()).sort((a,b)=>(b.info.date||'').localeCompare(a.info.date||''));
@@ -387,7 +401,9 @@ async function hydrateSession(ss){const s={id:ss.id||sid(),date:ss.date||today()
   return s}
 async function loadRecord(r){
   const ss=[];for(const x of recSessions(r))ss.push(await hydrateSession(x));
-  state=blank();state.id=r.id;state.info=r.info||{};state.inbody=r.inbody||{};state.comment=r.comment||'';state.ibPhoto=r.ibPhoto||null;
+  state=blank();state.id=r.id;state.info=r.info||{};state.comment=r.comment||'';
+  state.inbodies=r.inbodies?.length?r.inbodies.map(e=>({id:e.id||sid(),inbody:e.inbody||{},ibPhoto:e.ibPhoto||null})):[{id:sid(),inbody:r.inbody||{},ibPhoto:r.ibPhoto||null}];
+  state.ibCur=(state.inbodies.find(e=>e.id===r.ibCur)||sortedIB().at(-1)).id;
   state.sessions=ss;state.curId=(ss.find(s=>s.id===r.curId)||ss.at(-1)).id;
   clearAuto();renderIbPhoto();setExtras(state.extraViews);writeForm();VIEWS.forEach(drawView);showMiss();renderSessBar();renderIB();
 }
@@ -961,9 +977,10 @@ function summary(){const ib=state.inbody,out=[],n=k=>num(ib[k]);
 const HIST=[['weight','체중','kg','#6b4f45'],['smm','골격근량','kg','#2a9d8f'],['bfm','체지방량','kg','#e76f51'],['pbf','체지방률','%','#e9a23b'],['vfl','내장지방레벨','','#8d6cab']];
 let histCache=[];
 async function loadHist(){const nm=state.info.name;if(!nm){histCache=[];return}const recs=await allRecords();
-  histCache=recs.filter(r=>r.info.name===nm&&(r.info.phone||'')===(state.info.phone||'')&&r.id!==state.id&&HIST.some(([k])=>num(r.inbody?.[k])!=null)).map(r=>({d:r.inbody.testDate||r.info.date,...Object.fromEntries(HIST.map(([k])=>[k,num(r.inbody[k])]))}))}
-function histHTML(){const cur={d:state.inbody.testDate||state.info.date,...Object.fromEntries(HIST.map(([k])=>[k,num(state.inbody[k])]))};
-  const rows=[...histCache,...(HIST.some(([k])=>cur[k]!=null)?[cur]:[])].sort((a,b)=>(a.d||'').localeCompare(b.d||''));if(rows.length<2)return'';
+  histCache=[];for(const r of recs){if(r.info.name!==nm||(r.info.phone||'')!==(state.info.phone||'')||r.id===state.id)continue;
+    const list=r.ibs?.length?r.ibs:[r.inbody||{}];for(const ib of list)if(HIST.some(([k])=>num(ib?.[k])!=null))histCache.push({d:ib.testDate||r.info.date,...Object.fromEntries(HIST.map(([k])=>[k,num(ib[k])]))})}}
+function histHTML(){const mine=state.inbodies.map(e=>e.inbody||{}).filter(ib=>HIST.some(([k])=>num(ib[k])!=null)).map(ib=>({d:ib.testDate||state.info.date,...Object.fromEntries(HIST.map(([k])=>[k,num(ib[k])]))}));
+  const rows=[...histCache,...mine].sort((a,b)=>(a.d||'').localeCompare(b.d||''));if(rows.length<2)return'';
   const chart=([k,lab,unit,col])=>{const pts=rows.map((r,i)=>({i,v:r[k]})).filter(p=>p.v!=null);if(!pts.length)return`<div class="hc">${lab}<br>-</div>`;
     const vs=pts.map(p=>p.v),mn=Math.min(...vs),mx=Math.max(...vs),rg=mx-mn||1,X=i=>14+i*(272/Math.max(1,rows.length-1)),Y=x=>64-(x-mn)/rg*42;
     const first=pts[0].v,last=pts.at(-1).v,dlt=Math.round((last-first)*10)/10;
@@ -980,7 +997,19 @@ function ibHTML(){const ib=state.inbody,n=k=>num(ib[k]);
   <div class="card"><h3>부위별 근육</h3>${bodyMap('lean')}</div><div class="card"><h3>부위별 체지방</h3>${bodyMap('fat')}</div></div>
   <div class="card" style="margin-top:12px"><h3>한눈에 보는 요약</h3><ul class="sum">${summary().map(s=>`<li>${s}</li>`).join('')}</ul></div>
   <div style="margin-top:12px">${histHTML()}</div>`}
-async function renderIB(){await loadHist();$('#ibResult').innerHTML=ibHTML()}
+async function renderIB(){renderIBBar();await loadHist();$('#ibResult').innerHTML=ibHTML()}
+/* ---------- 인바디 날짜 ---------- */
+function ibHas(ib){return Object.entries(ib||{}).some(([k,v])=>k!=='testDate'&&!/_(min|max)$/.test(k)&&v!==''&&v!=null)}
+const sortedIB=()=>[...state.inbodies].sort((a,b)=>(a.inbody?.testDate||'').localeCompare(b.inbody?.testDate||''));
+function renderIBBar(){const el=$('#ibTabs');if(!el)return;const cur=state.curI();
+  el.innerHTML=sortedIB().map((e,i)=>`<button data-ib="${e.id}" class="${e.id===cur.id?'on':''}">${i+1}회 · ${esc(e.inbody?.testDate||'날짜 없음')}<small>${e.inbody?.weight?esc(e.inbody.weight)+'kg':(ibHas(e.inbody)?'입력됨':'비어 있음')}</small></button>`).join('')}
+function switchIB(id){readForm();state.ibCur=id;writeForm();renderIbPhoto();renderIB()}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-ib]');if(b)switchIB(b.dataset.ib)});
+function addIB(){readForm();const prev=state.curI().inbody||{};const ib={testDate:today()};for(const k in prev)if(/_(min|max)$/.test(k))ib[k]=prev[k];
+  const e={id:sid(),inbody:ib,ibPhoto:null};state.inbodies.push(e);switchIB(e.id)}
+$('#bIbAdd').onclick=addIB;
+$('#bIbDel').onclick=()=>{const cur=state.curI();if(!confirm(`${cur.inbody?.testDate||'날짜 없음'} 인바디를 삭제할까요? 저장하면 완전히 지워져요.`))return;
+  state.inbodies=state.inbodies.filter(x=>x!==cur);if(!state.inbodies.length)state.inbodies.push({id:sid(),inbody:{},ibPhoto:null});state.ibCur=sortedIB().at(-1).id;writeForm();renderIbPhoto();renderIB()};
 
 /* =========================================================
    인바디 결과지 사진 첨부 (옆에 띄워놓고 보면서 입력)
@@ -1039,6 +1068,7 @@ async function apPrefill(){
   if(target&&!p.new){const r=await RS.get(target.id);if(r){await loadRecord(r);$('#recSel').value=r.id}}
   else{state.info.name=p.name||'';state.info.phone=p.phone||'';writeForm();renderIB()}
   if(p.mid)state.info.memberId=p.mid;
+  if(p.ib){if(ibHas(state.inbody)||state.ibPhoto)addIB();showTab('inbody')}
 }
 apPrefill().catch(e=>console.warn(e));
 $('#bChart').onclick=async()=>{if(GAS){const u=await gcall('apiUrl');window.open(u,'_top')}else location.href='Index.html'};
