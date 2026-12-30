@@ -1066,11 +1066,25 @@ async function buildReport(){readForm();await loadHist();const i=state.info;rend
 /* =========================================================
    버튼
    ========================================================= */
-$('#bNew').onclick=()=>{if(!confirm('현재 내용을 지우고 새 상담을 시작할까요? (저장 안 한 내용은 사라져요)'))return;state=blank();clearAuto();renderIbPhoto();setExtras([]);renderSessBar();$('#cmpView').innerHTML='';writeForm();syncAdam(VIEWS[4]);VIEWS.forEach(v=>{drawView(v);$('#st-'+v.id).textContent=''});renderIB();$('#recSel').value=''};
-$('#bSave').onclick=async()=>{readForm();if(!state.info.name){alert('회원 이름을 입력해주세요.');showTab('info');return}state.id??=(crypto.randomUUID?crypto.randomUUID():'r'+Date.now().toString(36)+Math.random().toString(36).slice(2));const r=serialize();const bs=$('#bSave');bs.disabled=true;bs.textContent='저장 중...';try{await RS.put(r);let synced='';const mid=state.info.memberId,pv=String(state.info.posture||'').trim();
+/* 저장 안 한 내용 확인 */
+let dirty=false;const markClean=()=>{dirty=false};
+['input','change'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target.closest('header'))return;dirty=true},true));
+document.addEventListener('pointerup',e=>{if(e.target.closest('canvas'))dirty=true},true);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.closest('header')&&!b.closest('nav')&&!b.closest('.askov'))dirty=true},true);
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+function askSave(msg){return new Promise(res=>{const w=document.createElement('div');w.className='askov';
+  w.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
+  w.innerHTML=`<div style="background:#fff;border-radius:14px;padding:22px;max-width:380px;width:90%;box-shadow:0 10px 30px rgba(0,0,0,.2)"><b style="font-size:17px">저장하지 않은 내용이 있어요</b><p style="margin:10px 0 18px;line-height:1.5">${esc(msg)}</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button data-a="cancel">계속 작성</button><button data-a="discard">저장 안 함</button><button data-a="save" class="primary">저장</button></div></div>`;
+  w.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){w.remove();res(b.dataset.a)}});document.body.appendChild(w);w.querySelector('[data-a="save"]').focus()})}
+// 저장 안 한 게 있으면 물어보고 진행 여부 반환 (true = 계속 진행)
+async function confirmLeave(msg){if(!dirty)return true;const a=await askSave(msg||'닫기 전에 저장할까요?');if(a==='cancel')return false;if(a==='discard')return true;return await doSave()}
+$('#bNew').onclick=async()=>{if(dirty){if(!await confirmLeave('새 상담을 시작하기 전에 지금 내용을 저장할까요?'))return}else if(!confirm('현재 내용을 지우고 새 상담을 시작할까요?'))return;state=blank();clearAuto();renderIbPhoto();setExtras([]);renderSessBar();$('#cmpView').innerHTML='';writeForm();syncAdam(VIEWS[4]);VIEWS.forEach(v=>{drawView(v);$('#st-'+v.id).textContent=''});renderIB();$('#recSel').value='';markClean()};
+$('#bSave').onclick=()=>doSave();
+async function doSave(){readForm();if(!state.info.name){alert('회원 이름을 입력해주세요.');showTab('info');return false}state.id??=(crypto.randomUUID?crypto.randomUUID():'r'+Date.now().toString(36)+Math.random().toString(36).slice(2));const r=serialize();const bs=$('#bSave');bs.disabled=true;bs.textContent='저장 중...';try{await RS.put(r);let synced='';const mid=state.info.memberId,pv=String(state.info.posture||'').trim();
   if(GAS&&mid&&memberObj!==null&&pv!==String(memberObj).trim()){try{await gcall('apiSave','members',{id:mid,object:pv});memberObj=pv;synced=' 체형 평가는 회원차트에도 반영했어요.'}catch(e){synced=' (회원차트 체형 평가 반영은 실패: '+(e&&e.message||e)+')'}}
-  await refreshList();$('#recSel').value=state.id;alert('저장했어요.'+(GAS?' (구글 드라이브에 저장되어 다른 선생님도 볼 수 있어요)':'')+synced)}catch(err){alert('저장 실패: '+(err&&err.message||err)+'\n사진이 너무 크면 실패할 수 있어요. 인터넷 연결을 확인하고 다시 저장해주세요.')}finally{bs.disabled=false;bs.textContent='저장'}};
-$('#recSel').onchange=async e=>{if(!e.target.value)return;const r=await RS.get(e.target.value);if(r)loadRecord(r)};
+  await refreshList();$('#recSel').value=state.id;alert('저장했어요.'+(GAS?' (구글 드라이브에 저장되어 다른 선생님도 볼 수 있어요)':'')+synced);markClean();return true}catch(err){alert('저장 실패: '+(err&&err.message||err)+'\n사진이 너무 크면 실패할 수 있어요. 인터넷 연결을 확인하고 다시 저장해주세요.');return false}finally{bs.disabled=false;bs.textContent='저장'}}
+$('#recSel').onchange=async e=>{const want=e.target.value;if(!want)return;if(dirty){e.target.value=state.id||'';if(!await confirmLeave('다른 상담을 불러오기 전에 지금 내용을 저장할까요?'))return;e.target.value=want}const r=await RS.get(want);if(r){await loadRecord(r);markClean()}};
 $('#bPrint').onclick=async()=>{showTab('report');await buildReport();setTimeout(()=>window.print(),300)};
 $('#bExport').onclick=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await RS.all())],{type:'application/json'}));a.download=`allphysio-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()};
 $('#fImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;const arr=JSON.parse(await f.text());for(const r of arr)await RS.put(r);await refreshList();alert(arr.length+'건을 가져왔어요.');e.target.value=''};
@@ -1104,8 +1118,8 @@ async function fillFromMember(mid){if(!GAS)return;let m;try{m=await gcall('apiMe
   if(m.gender==='M'||m.gender==='F')i.gender=m.gender;
   if(m.object)i.posture=m.object;
   writeForm();renderIB();const h=$('#memberHint');if(h)h.textContent='회원차트('+m.name+')의 정보로 자동 입력했어요. 비어 있던 칸만 채웠어요.'}
-apPrefill().catch(e=>console.warn(e));
-$('#bChart').onclick=async()=>{if(GAS){const u=await gcall('apiUrl');window.open(u,'_top')}else location.href='Index.html'};
+apPrefill().catch(e=>console.warn(e)).finally(markClean);
+$('#bChart').onclick=async()=>{if(!await confirmLeave('회원차트로 돌아가기 전에 저장할까요?'))return;dirty=false;if(GAS){const u=await gcall('apiUrl');window.open(u,'_top')}else location.href='Index.html'};
 window.__ap={get state(){return state},VIEWS,analyze,metrics,switchSess,cmpHTML,PX,drawView,processImage,assign,poseOn,detectGrid};
 </script>
 </body>
