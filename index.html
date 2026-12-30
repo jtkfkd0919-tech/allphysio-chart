@@ -631,7 +631,7 @@ function viewMember() {
     <div class="mlayout">
       <div class="card profile">
         <div class="chead"><h3>회원 정보 · 목표</h3><button class="btn sm right" onclick="openMemberForm('${m.id}')">수정</button></div>
-        ${row('Subject', m.subject)}${row('Object', m.object)}${row('Long term goal', m.longGoal)}${row('Short term goal', m.shortGoal)}${row('내 타겟', m.target)}${row('회원의 니즈', m.needs)}<div class="row"><div class="k">마케팅활용동의</div><div class="v">${mkSel(m)}</div></div>${row('연락처', m.phone)}${row('메모/병력', m.memo)}
+        ${row('Subject', m.subject)}${row('Object (체형 평가)', m.object)}${row('Long term goal', m.longGoal)}${row('Short term goal', m.shortGoal)}${row('내 타겟', m.target)}${row('회원의 니즈', m.needs)}<div class="row"><div class="k">마케팅활용동의</div><div class="v">${mkSel(m)}</div></div>${row('성별', m.gender === 'M' ? '남성' : m.gender === 'F' ? '여성' : '')}${row('연락처', m.phone)}${row('불편 부위/통증', m.concern)}${row('병력/수술/주의', m.history)}${row('메모/병력', m.memo)}
         <div class="chead" style="margin-top:14px"><h3>체형·인바디 분석</h3><button class="btn sm right" onclick="openReport('${m.id}',null,false,true)" title="체형분석 없이 인바디만 날짜별로 추가">+ 인바디만 추가</button><button class="btn sm" onclick="openReport('${m.id}',null,true)">+ 새 분석</button></div>
         ${reportsHTML(m)}
       </div>
@@ -840,6 +840,7 @@ function openMemberForm(id) {
       <div class="f"><label>연락처 <span class="hint">(선택)</span></label><input type="text" id="m_phone" value="${esc(m ? m.phone : '')}"></div>
       <div class="f"><label>담당 강사${isAdmin() ? '' : ' <span class="hint">(변경은 대표만)</span>'}</label><select id="m_ins" ${isAdmin() ? '' : 'disabled'}>${insList(true).map(i => opt(i.id, m ? m.instructorId : (isAdmin() ? state.ins : state.me), i.name)).join('')}</select></div>
       <div class="f"><label>마케팅활용동의</label><select id="m_mk">${MK.map(v => opt(v, m ? (m.marketing || '') : '', v || '미확인')).join('')}</select></div>
+      <div class="f"><label>성별</label><select id="m_gender">${[['', '선택 안 함'], ['F', '여성'], ['M', '남성']].map(([v, l]) => opt(v, m ? (m.gender || '') : '', l)).join('')}</select></div>
       <div class="f"><label>분류</label><select id="m_group">${GROUPS.map(g => opt(g, m ? (m.group || '개인레슨') : '개인레슨')).join('')}</select></div>
       ${ta('m_subject', 'Subject', m && m.subject, '(직업, 생활습관 등)')}
       ${ta('m_object', 'Object', m && m.object, '(체형·통증 평가)')}
@@ -847,7 +848,9 @@ function openMemberForm(id) {
       ${ta('m_short', 'Short term goal', m && m.shortGoal)}
       ${ta('m_target', '내 타겟', m && m.target)}
       ${ta('m_needs', '회원의 니즈', m && m.needs)}
-      ${ta('m_memo', '메모 / 병력 / 첫 상담 요약', m && m.memo)}
+      ${ta('m_concern', '불편 부위 / 통증', m && m.concern)}
+      ${ta('m_history', '병력 / 수술 이력 / 주의사항', m && m.history)}
+      ${ta('m_memo', '메모 / 첫 상담 요약', m && m.memo)}
     </div>
     <div class="mfoot">
       ${m && isAdmin() ? `<button class="btn danger" onclick="delMember('${m.id}')">회원 삭제</button>` : ''}
@@ -857,7 +860,7 @@ function openMemberForm(id) {
   setTimeout(() => $('m_name').focus(), 30);
 }
 async function saveMember(id) {
-  const o = { name: val('m_name'), phone: val('m_phone'), marketing: $('m_mk').value, group: val('m_group'), subject: val('m_subject'), object: val('m_object'), longGoal: val('m_long'), shortGoal: val('m_short'), target: val('m_target'), needs: val('m_needs'), memo: val('m_memo') };
+  const o = { name: val('m_name'), phone: val('m_phone'), marketing: $('m_mk').value, group: val('m_group'), subject: val('m_subject'), object: val('m_object'), longGoal: val('m_long'), shortGoal: val('m_short'), target: val('m_target'), needs: val('m_needs'), memo: val('m_memo'), gender: $('m_gender').value, concern: val('m_concern'), history: val('m_history') };
   if (!o.name) return toast('이름을 입력하세요');
   if (isAdmin()) o.instructorId = val('m_ins');
   if (id) o.id = id;

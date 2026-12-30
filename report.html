@@ -183,7 +183,9 @@ input.auto,select.auto{background:#fff6c7;border-color:#e9c46a}
     <label class="f">운동 목표<textarea rows="3" data-k="info.goal"></textarea></label>
     <label class="f">병력 / 수술 이력 / 주의사항<textarea rows="3" data-k="info.history"></textarea></label>
     <label class="f">상담 메모<textarea rows="3" data-k="info.memo"></textarea></label>
+    <label class="f" style="grid-column:1/-1">체형 평가 <small class="hint">회원차트의 Object(체형·통증 평가)와 연결돼요. 여기서 고치고 저장하면 회원차트에도 반영돼요.</small><textarea rows="3" data-k="info.posture" placeholder="예: 오른쪽 어깨 거상, 골반 전방경사, 거북목"></textarea></label>
   </div>
+  <p class="hint" id="memberHint"></p>
   <p class="hint" id="storeHint">사진과 측정 정보는 이 노트북 브라우저 안에만 저장돼요(외부 서버로 전송 없음). 브라우저 데이터를 지우면 함께 지워지니 '백업 내보내기'를 주기적으로 해주세요.</p>
 <script>if(window.google&&google.script&&google.script.run){document.getElementById('storeHint').textContent='저장하면 사진과 측정 정보가 센터 구글 드라이브(올피지오 체형·인바디 분석 기록 폴더)에 저장되어 다른 선생님도 볼 수 있어요.'}</script>
 </section>
@@ -941,13 +943,17 @@ function renderMetrics(v){updPlace(v);const t=$('#mt-'+v.id);if(!t)return;const 
 /* =========================================================
    인바디
    ========================================================= */
+const KEYIB=[['weight','체중','kg'],['smm','골격근량','kg'],['bfm','체지방량','kg'],['pbf','체지방률','%'],['vfl','내장지방레벨',''],['whr','복부지방률','']];
 function buildIBForm(){
   let h=`<div class="fg"><h3>검사 정보</h3><div class="row"><span>검사일시</span><input type="date" data-k="inbody.testDate" style="grid-column:span 2"></div></div>`;
-  for(const g of IB){h+=`<div class="fg"><h3>${g.g}</h3>`;
-    for(const [k,lab,unit,rng] of g.items)h+=`<div class="row"><span>${lab} <small class="hint">${unit}</small></span><input type="number" step="any" data-k="inbody.${k}">${rng?`<span class="rng">표준 <input type="number" step="any" data-k="inbody.${k}_min">~<input type="number" step="any" data-k="inbody.${k}_max"></span>`:'<span></span>'}</div>`;
+  h+=`<div class="fg"><h3>핵심 수치 (이것만 입력하면 돼요)</h3>${KEYIB.map(([k,lab,unit])=>`<div class="row"><span>${lab} <small class="hint">${unit}</small></span><input type="number" step="any" inputmode="decimal" data-k="inbody.${k}"><span></span></div>`).join('')}
+    <p class="hint">나머지 수치는 위 '결과지 사진 첨부'로 스캔본을 올려두고 사진을 보며 설명하면 돼요.</p></div>`;
+  h+=`<details class="fg"><summary style="cursor:pointer;color:var(--mute)">상세 수치도 입력하기 (선택)</summary>`;
+  for(const g of IB){const items=g.items.filter(([k])=>!KEYIB.some(x=>x[0]===k));if(!items.length)continue;h+=`<div class="fg"><h3>${g.g}</h3>`;
+    for(const [k,lab,unit,rng] of items)h+=`<div class="row"><span>${lab} <small class="hint">${unit}</small></span><input type="number" step="any" data-k="inbody.${k}">${rng?`<span class="rng">표준 <input type="number" step="any" data-k="inbody.${k}_min">~<input type="number" step="any" data-k="inbody.${k}_max"></span>`:'<span></span>'}</div>`;
     h+='</div>'}
   for(const [p,t] of [['lean','부위별 근육분석'],['fat','부위별 체지방분석']])h+=`<div class="fg"><h3>${t}</h3><div class="segsel">${SEG.map(([k,l])=>`<label>${l}<select data-k="inbody.${p}_${k}"><option value=""></option>${LV.map(x=>`<option>${x}</option>`).join('')}</select></label>`).join('')}</div></div>`;
-  h+=`<button id="bStd">성별 기준 표준범위 채우기 (BMI·체지방률·복부지방률)</button><p class="hint">표준범위는 결과지에 인쇄된 값을 그대로 넣는 게 가장 정확해요.</p>`;
+  h+=`<button id="bStd">성별 기준 표준범위 채우기 (BMI·체지방률·복부지방률)</button><p class="hint">표준범위는 결과지에 인쇄된 값을 그대로 넣는 게 가장 정확해요.</p></details>`;
   $('#ibForm').innerHTML=h;
   $('#bStd').onclick=()=>{const F=state.info.gender==='F',ib=state.inbody,set=(k,a,b)=>{if(!ib[k+'_min'])ib[k+'_min']=a;if(!ib[k+'_max'])ib[k+'_max']=b};
     set('bmi',18.5,25);set('pbf',F?18:10,F?28:20);set('whr',F?.75:.8,F?.85:.9);set('vfl',1,9);writeForm();renderIB()};
@@ -974,29 +980,45 @@ function summary(){const ib=state.inbody,out=[],n=k=>num(ib[k]);
   if(diff.length)out.push(`좌우 근육 차이: ${diff.map(([k,l])=>`<b>${l}</b> (왼쪽 ${ib['lean_l'+k]}, 오른쪽 ${ib['lean_r'+k]})`).join(', ')}`);
   return out}
 // 신체변화: 체중, 골격근량, 체지방량, 체지방률, 내장지방레벨
-const HIST=[['weight','체중','kg','#6b4f45'],['smm','골격근량','kg','#2a9d8f'],['bfm','체지방량','kg','#e76f51'],['pbf','체지방률','%','#e9a23b'],['vfl','내장지방레벨','','#8d6cab']];
+const HIST=[['weight','체중','kg','#6b4f45'],['smm','골격근량','kg','#2a9d8f'],['bfm','체지방량','kg','#e76f51'],['pbf','체지방률','%','#e9a23b'],['vfl','내장지방레벨','','#8d6cab'],['whr','복부지방률','','#4a7fb5']];
+const r1=x=>Math.round(x*100)/100;
+// 변화 표시: 골격근량은 늘면 좋음, 나머지는 줄면 좋음
+function dTxt(k,d,unit){if(d==null)return'';d=r1(d);if(!d)return'<span class="muted">변화 없음</span>';const good=(d>0)===(k==='smm');return`<span class="${good?'good':'bad'}">${d>0?'▲ +':'▼ '}${d}${unit}</span>`}
 let histCache=[];
 async function loadHist(){const nm=state.info.name;if(!nm){histCache=[];return}const recs=await allRecords();
   histCache=[];for(const r of recs){if(r.info.name!==nm||(r.info.phone||'')!==(state.info.phone||'')||r.id===state.id)continue;
     const list=r.ibs?.length?r.ibs:[r.inbody||{}];for(const ib of list)if(HIST.some(([k])=>num(ib?.[k])!=null))histCache.push({d:ib.testDate||r.info.date,...Object.fromEntries(HIST.map(([k])=>[k,num(ib[k])]))})}}
-function histHTML(){const mine=state.inbodies.map(e=>e.inbody||{}).filter(ib=>HIST.some(([k])=>num(ib[k])!=null)).map(ib=>({d:ib.testDate||state.info.date,...Object.fromEntries(HIST.map(([k])=>[k,num(ib[k])]))}));
-  const rows=[...histCache,...mine].sort((a,b)=>(a.d||'').localeCompare(b.d||''));if(rows.length<2)return'';
+function ibRows(){const mine=state.inbodies.filter(e=>HIST.some(([k])=>num(e.inbody?.[k])!=null)).map(e=>({d:e.inbody.testDate||state.info.date,cur:e.id===state.ibCur,...Object.fromEntries(HIST.map(([k])=>[k,num(e.inbody[k])]))}));
+  return [...histCache,...mine].sort((a,b)=>(a.d||'').localeCompare(b.d||''))}
+function histHTML(){const rows=ibRows();if(rows.length<2)return'';
   const chart=([k,lab,unit,col])=>{const pts=rows.map((r,i)=>({i,v:r[k]})).filter(p=>p.v!=null);if(!pts.length)return`<div class="hc">${lab}<br>-</div>`;
     const vs=pts.map(p=>p.v),mn=Math.min(...vs),mx=Math.max(...vs),rg=mx-mn||1,X=i=>14+i*(272/Math.max(1,rows.length-1)),Y=x=>64-(x-mn)/rg*42;
-    const first=pts[0].v,last=pts.at(-1).v,dlt=Math.round((last-first)*10)/10;
+    const first=pts[0].v,last=pts.at(-1).v,dlt=r1(last-first);
     return`<div class="hc">${lab} <b>${last}${unit}</b> <span class="${!dlt?'':(dlt>0)===(k==='smm')?'good':'bad'}">${pts.length>1?`(${dlt>0?'+':''}${dlt}${unit})`:''}</span>
      <svg viewBox="0 0 300 80"><polyline points="${pts.map(p=>`${X(p.i)},${Y(p.v)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="2.5"/>${pts.map(p=>`<circle cx="${X(p.i)}" cy="${Y(p.v)}" r="3.5" fill="${col}"/><text x="${X(p.i)}" y="${Y(p.v)-7}" font-size="10" text-anchor="middle">${p.v}</text>`).join('')}${rows.map((r,i)=>`<text x="${X(i)}" y="78" font-size="8.5" fill="#8a817a" text-anchor="middle">${(r.d||'').slice(2)}</text>`).join('')}</svg></div>`};
   return`<div class="card hist"><h3>신체변화 (${rows.length}회 측정, 첫 측정 대비 변화)</h3><div class="grid">${HIST.map(chart).join('')}</div>
-   <table class="m" style="margin-top:8px"><tr><td><b>측정일</b></td>${HIST.map(([,l,u])=>`<td><b>${l}${u?`(${u})`:''}</b></td>`).join('')}</tr>${rows.map(r=>`<tr><td>${r.d||''}</td>${HIST.map(([k])=>`<td>${r[k]??'-'}</td>`).join('')}</tr>`).join('')}</table></div>`}
-function ibHTML(){const ib=state.inbody,n=k=>num(ib[k]);
-  if(Object.values(ib).every(x=>x===''||x==null))return'<p class="hint">왼쪽에 결과지 수치를 입력하면 여기에 정리돼요.</p>';
+   <table class="m" style="margin-top:8px"><tr><td><b>측정일</b></td>${HIST.map(([,l,u])=>`<td><b>${l}${u?`(${u})`:''}</b></td>`).join('')}</tr>${rows.map((r,i)=>`<tr${r.cur?' style="background:#f6f1e7"':''}><td>${r.d||''}</td>${HIST.map(([k,,u])=>{let p=null;for(let j=i-1;j>=0;j--)if(rows[j][k]!=null){p=rows[j][k];break}return`<td>${r[k]??'-'}${r[k]!=null&&p!=null?`<br><small>${dTxt(k,r[k]-p,u)}</small>`:''}</td>`}).join('')}</tr>`).join('')}</table>
+   <p class="hint">▲▼는 바로 전 측정 대비 변화예요. 초록은 좋아진 쪽, 빨강은 반대 방향이에요.</p></div>`}
+function ibHTML(forReport){const ib=state.inbody;
+  const has=KEYIB.some(([k])=>num(ib[k])!=null);
+  const detail=Object.entries(ib).some(([k,v])=>k!=='testDate'&&!KEYIB.some(x=>x[0]===k)&&!/_(min|max)$/.test(k)&&v!==''&&v!=null);
+  if(!has&&!detail&&!(forReport&&state.ibPhoto))return'<p class="hint">왼쪽에 핵심 수치를 입력하면 여기에 정리돼요.</p>';
+  const rows=ibRows(),ci=rows.findIndex(x=>x.cur);
+  const prevOf=k=>{for(let j=ci-1;j>=0;j--)if(rows[j][k]!=null)return rows[j][k];return null};
+  const firstOf=k=>{for(let j=0;j<ci;j++)if(rows[j][k]!=null)return rows[j][k];return null};
+  const card=([k,lab,unit])=>{const v=num(ib[k]),p=ci>0?prevOf(k):null,f=ci>0?firstOf(k):null;
+    return`<div class="kpi"><small>${lab}</small><b>${v??'-'}</b><small>${v!=null?unit:''}</small>${v!=null&&p!=null?`<div style="font-size:12px;margin-top:4px">지난번 대비 ${dTxt(k,v-p,unit)}</div>`:''}${v!=null&&f!=null&&f!==p?`<div style="font-size:11px">처음 대비 ${dTxt(k,v-f,unit)}</div>`:''}</div>`};
+  return`${has?`<div class="kpis" style="grid-template-columns:repeat(3,1fr)">${KEYIB.map(card).join('')}</div>`:''}
+  <div style="margin-top:12px">${histHTML()}</div>
+  ${forReport&&state.ibPhoto?`<div class="card" style="margin-top:12px"><h3>인바디 결과지</h3><img src="${state.ibPhoto}" style="width:100%;border-radius:8px"></div>`:''}
+  ${detail?`<div style="margin-top:12px">${ibDetailHTML()}</div>`:''}`}
+function ibDetailHTML(){const ib=state.inbody,n=k=>num(ib[k]);
   const kp=(l,v,u)=>`<div class="kpi"><small>${l}</small><b>${v??'-'}</b><small>${v!=null?u:''}</small></div>`;
   return`<div class="kpis">${kp('인바디점수',n('score'),'/100점')}${kp('체중',n('weight'),'kg')}${kp('골격근량',n('smm'),'kg')}${kp('체지방률',n('pbf'),'%')}</div>
   <div class="grid g2"><div class="card"><h3>골격근·지방 / 비만</h3>${bar('체중','weight','kg')}${bar('골격근량','smm','kg')}${bar('체지방량','bfm','kg')}${bar('BMI','bmi','')}${bar('체지방률','pbf','%')}${bar('복부지방률','whr','')}${bar('내장지방레벨','vfl','')}</div>
   <div class="card"><h3>체성분</h3>${bar('체수분','tbw','L')}${bar('단백질','protein','kg')}${bar('무기질','mineral','kg')}${bar('제지방량','ffm','kg')}${bar('기초대사량','bmr','kcal')}${n('kcal')!=null?`<p class="hint">권장섭취열량 ${n('kcal')}kcal</p>`:''}</div>
   <div class="card"><h3>부위별 근육</h3>${bodyMap('lean')}</div><div class="card"><h3>부위별 체지방</h3>${bodyMap('fat')}</div></div>
-  <div class="card" style="margin-top:12px"><h3>한눈에 보는 요약</h3><ul class="sum">${summary().map(s=>`<li>${s}</li>`).join('')}</ul></div>
-  <div style="margin-top:12px">${histHTML()}</div>`}
+  <div class="card" style="margin-top:12px"><h3>한눈에 보는 요약</h3><ul class="sum">${summary().map(s=>`<li>${s}</li>`).join('')}</ul></div>`}
 async function renderIB(){renderIBBar();await loadHist();$('#ibResult').innerHTML=ibHTML()}
 /* ---------- 인바디 날짜 ---------- */
 function ibHas(ib){return Object.entries(ib||{}).some(([k,v])=>k!=='testDate'&&!/_(min|max)$/.test(k)&&v!==''&&v!=null)}
@@ -1035,8 +1057,9 @@ async function buildReport(){readForm();await loadHist();const i=state.info;rend
   $('#report').innerHTML=`<div class="rp-h"><div><b>체형 · 인바디 상담 리포트</b><div class="hint">ALL PHYSIO PILATES 잠실점</div></div><div class="hint">상담일 ${esc(i.date)}${i.staff?' · 담당 '+esc(i.staff):''}</div></div>
   <div class="rp-info"><div>이름 <b>${esc(i.name)}</b></div><div>성별 ${i.gender==='M'?'남성':'여성'}</div><div>나이 ${esc(i.age)}</div><div>신장 ${esc(i.height)}cm</div>
   ${i.concern?`<div style="grid-column:span 2">불편 부위: ${esc(i.concern)}</div>`:''}${i.goal?`<div style="grid-column:span 2">목표: ${esc(i.goal)}</div>`:''}</div>
+  ${i.posture?`<div class="rp-sec"><h2>체형 평가</h2><p style="white-space:pre-wrap">${esc(i.posture)}</p></div>`:''}
   ${post}
-  <div class="rp-sec"><h2>인바디 분석${state.inbody.testDate?' ('+esc(state.inbody.testDate)+')':''}</h2>${ibHTML()}</div>
+  <div class="rp-sec"><h2>인바디 분석${state.inbody.testDate?' ('+esc(state.inbody.testDate)+')':''}</h2>${ibHTML(true)}</div>
   ${state.comment?`<div class="rp-sec"><h2>선생님 코멘트</h2><p style="white-space:pre-wrap">${esc(state.comment)}</p></div>`:''}
   <div class="disc">본 리포트는 운동 상담을 위한 참고 자료이며 의학적 진단이 아닙니다. 체형 수치는 스티커 위치를 기준으로 한 사진 기반 추정치로, 촬영 각도·거리·자세에 따라 달라질 수 있습니다.</div>`}
 
@@ -1044,7 +1067,9 @@ async function buildReport(){readForm();await loadHist();const i=state.info;rend
    버튼
    ========================================================= */
 $('#bNew').onclick=()=>{if(!confirm('현재 내용을 지우고 새 상담을 시작할까요? (저장 안 한 내용은 사라져요)'))return;state=blank();clearAuto();renderIbPhoto();setExtras([]);renderSessBar();$('#cmpView').innerHTML='';writeForm();syncAdam(VIEWS[4]);VIEWS.forEach(v=>{drawView(v);$('#st-'+v.id).textContent=''});renderIB();$('#recSel').value=''};
-$('#bSave').onclick=async()=>{readForm();if(!state.info.name){alert('회원 이름을 입력해주세요.');showTab('info');return}state.id??=(crypto.randomUUID?crypto.randomUUID():'r'+Date.now().toString(36)+Math.random().toString(36).slice(2));const r=serialize();const bs=$('#bSave');bs.disabled=true;bs.textContent='저장 중...';try{await RS.put(r);await refreshList();$('#recSel').value=state.id;alert('저장했어요.'+(GAS?' (구글 드라이브에 저장되어 다른 선생님도 볼 수 있어요)':''))}catch(err){alert('저장 실패: '+(err&&err.message||err)+'\n사진이 너무 크면 실패할 수 있어요. 인터넷 연결을 확인하고 다시 저장해주세요.')}finally{bs.disabled=false;bs.textContent='저장'}};
+$('#bSave').onclick=async()=>{readForm();if(!state.info.name){alert('회원 이름을 입력해주세요.');showTab('info');return}state.id??=(crypto.randomUUID?crypto.randomUUID():'r'+Date.now().toString(36)+Math.random().toString(36).slice(2));const r=serialize();const bs=$('#bSave');bs.disabled=true;bs.textContent='저장 중...';try{await RS.put(r);let synced='';const mid=state.info.memberId,pv=String(state.info.posture||'').trim();
+  if(GAS&&mid&&memberObj!==null&&pv!==String(memberObj).trim()){try{await gcall('apiSave','members',{id:mid,object:pv});memberObj=pv;synced=' 체형 평가는 회원차트에도 반영했어요.'}catch(e){synced=' (회원차트 체형 평가 반영은 실패: '+(e&&e.message||e)+')'}}
+  await refreshList();$('#recSel').value=state.id;alert('저장했어요.'+(GAS?' (구글 드라이브에 저장되어 다른 선생님도 볼 수 있어요)':'')+synced)}catch(err){alert('저장 실패: '+(err&&err.message||err)+'\n사진이 너무 크면 실패할 수 있어요. 인터넷 연결을 확인하고 다시 저장해주세요.')}finally{bs.disabled=false;bs.textContent='저장'}};
 $('#recSel').onchange=async e=>{if(!e.target.value)return;const r=await RS.get(e.target.value);if(r)loadRecord(r)};
 $('#bPrint').onclick=async()=>{showTab('report');await buildReport();setTimeout(()=>window.print(),300)};
 $('#bExport').onclick=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await RS.all())],{type:'application/json'}));a.download=`allphysio-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()};
@@ -1067,9 +1092,18 @@ async function apPrefill(){
   if(!target)target=list.filter(r=>(p.mid&&r.info?.memberId===p.mid)||(r.info?.name===p.name&&(r.info?.phone||'')===(p.phone||''))).sort((a,b)=>(b.savedAt||'').localeCompare(a.savedAt||''))[0];
   if(target&&!p.new){const r=await RS.get(target.id);if(r){await loadRecord(r);$('#recSel').value=r.id}}
   else{state.info.name=p.name||'';state.info.phone=p.phone||'';writeForm();renderIB()}
-  if(p.mid)state.info.memberId=p.mid;
+  if(p.mid){state.info.memberId=p.mid;await fillFromMember(p.mid)}
   if(p.ib){if(ibHas(state.inbody)||state.ibPhoto)addIB();showTab('inbody')}
 }
+// 회원차트 정보로 기본정보 자동 입력 (비어 있는 칸만 채움, 체형 평가는 회원차트 값을 따라감)
+let memberObj=null;
+async function fillFromMember(mid){if(!GAS)return;let m;try{m=await gcall('apiMemberInfo',mid)}catch(e){console.warn(e);return}if(!m)return;
+  memberObj=m.object||'';const i=state.info,put=(k,v)=>{if(v&&!String(i[k]||'').trim())i[k]=v};
+  put('name',m.name);put('phone',m.phone);put('staff',m.staff);put('job',m.subject);put('concern',m.concern);put('history',m.history);
+  put('goal',[m.longGoal,m.shortGoal].filter(Boolean).filter((x,j,a)=>a.indexOf(x)===j).join(' / '));
+  if(m.gender==='M'||m.gender==='F')i.gender=m.gender;
+  if(m.object)i.posture=m.object;
+  writeForm();renderIB();const h=$('#memberHint');if(h)h.textContent='회원차트('+m.name+')의 정보로 자동 입력했어요. 비어 있던 칸만 채웠어요.'}
 apPrefill().catch(e=>console.warn(e));
 $('#bChart').onclick=async()=>{if(GAS){const u=await gcall('apiUrl');window.open(u,'_top')}else location.href='Index.html'};
 window.__ap={get state(){return state},VIEWS,analyze,metrics,switchSess,cmpHTML,PX,drawView,processImage,assign,poseOn,detectGrid};
